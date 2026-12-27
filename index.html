@@ -72,6 +72,12 @@
                             border-bottom:1px solid #ddd; text-align:left; color:#000; font:4.5cqw var(--schrift); }
   .vorschlagsliste .hinweis { margin:6cqw 0; }
 
+  /* Profil */
+  .profilbild { position:absolute; border-radius:50%; object-fit:cover; }
+  .profiltext { position:absolute; display:flex; flex-direction:column; overflow-y:auto; overflow-wrap:anywhere;
+                text-align:center; line-height:1.2; color:#000; font-family:var(--schrift); }
+  .profiltext span { margin:auto 0; }
+
   .richtig { animation:gruen .4s ease-in-out 3; }
   @keyframes gruen { 0%,100% { background:transparent } 50% { background:#3fd05a } }
   button { position:absolute; padding:0; border:0; background:none; overflow:hidden;
@@ -104,6 +110,7 @@
   </section>
   <section id="neuseite" class="seite" hidden></section>
   <section id="chatseite" class="seite" hidden></section>
+  <section id="profilseite" class="seite" hidden></section>
 </main>
 
 <script>
@@ -130,6 +137,16 @@ const SUPABASE_URL = 'https://ucmfzymeprugpldijrrm.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_88IKm2epGlO_cPsh2ftHZg_14c1kZa3';
 // Welcher Stift gehört zu welchem Autoren-Konto? Die Passwörter liegen nur bei Supabase.
 const KONTEN = { lila:'lila@example.com', tuerkis:'tuerkis@example.com' };
+
+// Profil: Lage des Bildes und Textfelder [Feld, Bezeichnung, Schriftgröße, links, oben, Breite, Höhe]
+const PROFIL_BILD = { x: 543, y: 371, d: 545 };
+const PROFIL_RAHMEN_OBEN = 90;
+const PROFIL_TEXTE = [
+  ['name',       'Name',       8,   125, 695, 836, 140],
+  ['status',     'Status',     4.6, 125, 885, 836, 70],
+  ['welt',       'Welt',       4.6, 122, 997, 396, 70],
+  ['geschichte', 'Geschichte', 4.6, 567, 997, 404, 70]
+];
 
 // ausschnitt = [links, oben, Breite, Höhe] der Zeichnung im Bild.
 // Wird normalerweise automatisch erkannt; diese Werte sind nur die Reserve.
@@ -169,6 +186,27 @@ const BILDER = {
   chat_senden_lila:    { datei:'bilder/chat_senden_lila.png',    ausschnitt:[789, 1635, 282, 282] },
   chat_senden_tuerkis: { datei:'bilder/chat_senden_tuerkis.png', ausschnitt:[789, 1635, 282, 282] },
   chat_senden_gast:    { datei:'bilder/chat_senden_gast.png',    ausschnitt:[789, 1635, 282, 282] },
+  profil_name_gast: { datei:'bilder/profil_name_gast.png', ausschnitt:[99, 678, 890, 175] },
+  profil_name_lila: { datei:'bilder/profil_name_lila.png', ausschnitt:[99, 678, 890, 175] },
+  profil_name_tuerkis: { datei:'bilder/profil_name_tuerkis.png', ausschnitt:[99, 678, 890, 175] },
+  profil_status_gast: { datei:'bilder/profil_status_gast.png', ausschnitt:[99, 874, 890, 90] },
+  profil_status_lila: { datei:'bilder/profil_status_lila.png', ausschnitt:[99, 874, 890, 90] },
+  profil_status_tuerkis: { datei:'bilder/profil_status_tuerkis.png', ausschnitt:[99, 874, 890, 90] },
+  profil_weltgeschichte_gast: { datei:'bilder/profil_weltgeschichte_gast.png', ausschnitt:[99, 986, 890, 92] },
+  profil_weltgeschichte_lila: { datei:'bilder/profil_weltgeschichte_lila.png', ausschnitt:[99, 986, 890, 92] },
+  profil_weltgeschichte_tuerkis: { datei:'bilder/profil_weltgeschichte_tuerkis.png', ausschnitt:[99, 986, 890, 92] },
+  profil_galerie_gast: { datei:'bilder/profil_galerie_gast.png', ausschnitt:[135, 1105, 812, 150] },
+  profil_galerie_lila: { datei:'bilder/profil_galerie_lila.png', ausschnitt:[135, 1105, 812, 150] },
+  profil_galerie_tuerkis: { datei:'bilder/profil_galerie_tuerkis.png', ausschnitt:[135, 1105, 812, 150] },
+  profil_freundebuch_gast: { datei:'bilder/profil_freundebuch_gast.png', ausschnitt:[135, 1276, 812, 150] },
+  profil_freundebuch_lila: { datei:'bilder/profil_freundebuch_lila.png', ausschnitt:[135, 1276, 812, 150] },
+  profil_freundebuch_tuerkis: { datei:'bilder/profil_freundebuch_tuerkis.png', ausschnitt:[135, 1276, 812, 150] },
+  profil_fragen_gast: { datei:'bilder/profil_fragen_gast.png', ausschnitt:[135, 1450, 812, 150] },
+  profil_fragen_lila: { datei:'bilder/profil_fragen_lila.png', ausschnitt:[135, 1450, 812, 150] },
+  profil_fragen_tuerkis: { datei:'bilder/profil_fragen_tuerkis.png', ausschnitt:[135, 1450, 812, 150] },
+  profil_edit_lila: { datei:'bilder/profil_edit_lila.png', ausschnitt:[789, 1635, 282, 282] },
+  profil_edit_tuerkis: { datei:'bilder/profil_edit_tuerkis.png', ausschnitt:[789, 1635, 282, 282] },
+  profil_rahmen_gast: { datei:'bilder/profil_rahmen_gast.png', ausschnitt:[264, 89, 558, 562] },
   chatbalken: { datei:'bilder/chatbalken.png', ausschnitt:[66,262,962,183] },
   pw_bar:     { datei:'bilder/passwort_bar.png',           ausschnitt:[108,1359,868,236] },
   pw_tuerkis: { datei:'bilder/passwort_stift_tuerkis.png', ausschnitt:[382,101,308,1099] },
@@ -183,6 +221,7 @@ const hauptseite = document.getElementById('hauptseite');
 const wahlseite = document.getElementById('wahlseite');
 const neuseite = document.getElementById('neuseite');
 const chatseite = document.getElementById('chatseite');
+const profilseite = document.getElementById('profilseite');
 
 // Sucht in einem Bild den Bereich, der nicht durchsichtig ist
 function ausschnittFinden(img, reserve) {
@@ -433,6 +472,7 @@ function neuseiteZeigen(teile) {
   const flaeche = element('div', 'teil');
   platzieren(flaeche, kopie(teile.chatbereich), 66);
   flaeche.style.height = 1783 / 19.2 + '%';
+  flaeche.firstChild.style.height = 1920 / teile.chatbereich.a[3] * 100 + '%';   // Bild mitstrecken
 
   // Textfelder mit ihren Rahmen
   const felder = {};
@@ -642,7 +682,7 @@ function chatZeigen(charakter) {
   const kopf = element('div', 'chatkopf');
   lage(kopf, teile.chatbalken.a[0], 65, teile.chatbalken.a[2], teile.chatbalken.a[3]);
   const balken = chatBalken(charakter);
-  anklickbar(balken, 'Profil von ' + charakter.name, klick);   // das Profil folgt später
+  anklickbar(balken, 'Profil von ' + charakter.name, () => { klick(); profilZeigen(charakter); });
   kopf.appendChild(balken);
 
   // Mitte: Chatverlauf (noch leer)
@@ -732,6 +772,99 @@ function chatSchliessen() {
   chatseite.replaceChildren();
 }
 
+// ---------- Profil (Ansicht für Betrachter) ----------
+function profilZeigen(charakter) {
+  const teile = chatBilder, farbe = gewaehlterStift;
+  profilseite.replaceChildren();
+  const element = (art, klasse = '') => {
+    const k = document.createElement(art);
+    k.className = klasse;
+    profilseite.appendChild(k);
+    return k;
+  };
+  const lage = (k, x, y, b, h) => Object.assign(k.style,
+    { left: x / 10.8 + '%', top: y / 19.2 + '%', width: b / 10.8 + '%', height: h / 19.2 + '%' });
+  const kopie = teil => ({ img: teil.img.cloneNode(), a: teil.a });
+  const grafik = teil => anOriginalstelle(element('div', 'teil'), kopie(teil));
+
+  const grund = element('img', 'hintergrund');
+  grund.src = `bilder/main_hintergrund_${farbe}.png`;
+  grund.alt = '';
+
+  // Weißer Kasten (wie beim Anlegen eines Charakters)
+  const flaeche = element('div', 'teil');
+  platzieren(flaeche, kopie(teile.chatbereich), 66);
+  flaeche.style.height = 1783 / 19.2 + '%';
+  flaeche.firstChild.style.height = 1920 / teile.chatbereich.a[3] * 100 + '%';   // Bild mitstrecken
+
+  // Profilbild mit Rahmen
+  if (charakter.bild) {
+    const bild = element('img', 'profilbild');
+    bild.alt = 'Profilbild von ' + charakter.name;
+    bild.src = SUPABASE_URL + '/storage/v1/object/public/bilder/' + encodeURIComponent(charakter.bild);
+    lage(bild, PROFIL_BILD.x - PROFIL_BILD.d / 2, PROFIL_BILD.y - PROFIL_BILD.d / 2, PROFIL_BILD.d, PROFIL_BILD.d);
+  }
+  const ring = teile[farbe === 'gast' ? 'profil_rahmen_gast' : 'neu_rahmen_' + farbe];
+  const ringHuelle = element('div', 'teil durchlassen');
+  platzieren(ringHuelle, kopie(ring), PROFIL_RAHMEN_OBEN);
+  ringHuelle.style.left = ring.a[0] / 10.8 + '%';
+
+  ['name', 'status', 'weltgeschichte'].forEach(n => grafik(teile[`profil_${n}_${farbe}`]));
+  const texte = PROFIL_TEXTE.map(([feld, titel, groesse, x, y, b, h]) => {
+    const kasten = element('div', 'profiltext');
+    kasten.setAttribute('aria-label', titel);
+    lage(kasten, x, y, b, h);
+    kasten.appendChild(document.createElement('span')).textContent = charakter[feld] || '';
+    return [kasten, groesse];
+  });
+
+  // Galerie, Freundebuch, Fragen+Antworten (Funktionen folgen später)
+  [['galerie', 'Galerie'], ['freundebuch', 'Freundebuch'], ['fragen', 'Fragen und Antworten']]
+    .forEach(([name, text]) => {
+      const k = neuerKnopf(text, profilseite);
+      anOriginalstelle(k, kopie(teile[`profil_${name}_${farbe}`]));
+      k.onclick = klick;
+    });
+
+  // Unten: Zurück (zum Chat), Spiel, Bearbeiten
+  const [ex, ey, eb] = teile.profil_edit_lila.a;
+  const rund = (knopf) => { knopf.style.borderRadius = '50%'; return knopf; };
+
+  const zurueck = rund(neuerKnopf('Zurück zum Chat', profilseite));
+  platzieren(zurueck, kopie(teile.zurueck), ey);
+  zurueck.style.left = (1080 - ex - eb) / 10.8 + '%';
+  zurueck.onclick = () => { klick(); profilSchliessen(); chatseite.hidden = false; };
+
+  const spiel = rund(neuerKnopf('Spiel', profilseite));
+  platzieren(spiel, kopie(teile.wahl_spiel), ey);      // mittig
+  spiel.onclick = klick;
+
+  const gast = farbe === 'gast';
+  const bearbeiten = rund(neuerKnopf('Profil bearbeiten', profilseite));
+  anOriginalstelle(bearbeiten, kopie(teile['profil_edit_' + (gast ? 'lila' : farbe)]));
+  bearbeiten.disabled = gast;                          // Gäste dürfen nicht bearbeiten
+  if (gast) bearbeiten.classList.add('ausgegraut', 'weiteres');
+  bearbeiten.onclick = klick;                          // der Edit-Modus folgt als Nächstes
+
+  chatseite.hidden = true;
+  profilseite.hidden = false;
+  texte.forEach(([kasten, groesse]) => textEinpassen(kasten, groesse));
+}
+
+// Verkleinert die Schrift, bis der Text in den Kasten passt (sonst kann man darin scrollen)
+function textEinpassen(kasten, groesse) {
+  kasten.style.fontSize = groesse + 'cqw';
+  while (groesse > 2.8 && kasten.scrollHeight > kasten.clientHeight + 1) {
+    groesse -= 0.2;
+    kasten.style.fontSize = groesse + 'cqw';
+  }
+}
+
+function profilSchliessen() {
+  profilseite.hidden = true;
+  profilseite.replaceChildren();
+}
+
 // ---------- Passwortseite ----------
 let gewaehlterStift = null;
 let wechselt = false;                        // verhindert Doppelklicks beim Umblättern
@@ -743,6 +876,7 @@ function zurStartseite() {
   neuseite.hidden = true;
   neuseite.replaceChildren();
   chatSchliessen();
+  profilSchliessen();
   entwurf = null;
   document.body.style.background = '';
   const suchfeld = document.getElementById('suchfeld');
