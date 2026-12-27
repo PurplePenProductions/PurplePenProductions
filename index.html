@@ -63,6 +63,15 @@
              font:3.6cqw var(--schrift); pointer-events:none; }
   .meldung:empty { display:none; }
 
+  /* Chat */
+  .chatbalken-klick { cursor:pointer; }
+  .chatkopf { position:absolute; }
+  #chatverlauf { position:absolute; overflow-y:auto; }
+  .vorschlagsliste { position:absolute; overflow-y:auto; }
+  .vorschlagsliste button { position:static; display:block; width:100%; padding:2.6cqw 2cqw; overflow:visible;
+                            border-bottom:1px solid #ddd; text-align:left; color:#000; font:4.5cqw var(--schrift); }
+  .vorschlagsliste .hinweis { margin:6cqw 0; }
+
   .richtig { animation:gruen .4s ease-in-out 3; }
   @keyframes gruen { 0%,100% { background:transparent } 50% { background:#3fd05a } }
   button { position:absolute; padding:0; border:0; background:none; overflow:hidden;
@@ -94,6 +103,7 @@
     <img class="hintergrund" id="wahlhintergrund" alt="">
   </section>
   <section id="neuseite" class="seite" hidden></section>
+  <section id="chatseite" class="seite" hidden></section>
 </main>
 
 <script>
@@ -154,6 +164,11 @@ const BILDER = {
   neu_rahmen_tuerkis: { datei:'bilder/neu_rahmen_tuerkis.png', ausschnitt:[264, 299, 558, 561] },
   neu_speichern_lila: { datei:'bilder/neu_speichern_lila.png', ausschnitt:[789, 1635, 282, 282] },
   neu_speichern_tuerkis: { datei:'bilder/neu_speichern_tuerkis.png', ausschnitt:[789, 1635, 282, 282] },
+  chat_schreibfeld: { datei:'bilder/chat_schreibfeld.png', ausschnitt:[218, 1672, 646, 180] },
+  chat_vorschlaege: { datei:'bilder/chat_vorschlaege.png', ausschnitt:[64, 1242, 962, 438] },
+  chat_senden_lila:    { datei:'bilder/chat_senden_lila.png',    ausschnitt:[789, 1635, 282, 282] },
+  chat_senden_tuerkis: { datei:'bilder/chat_senden_tuerkis.png', ausschnitt:[789, 1635, 282, 282] },
+  chat_senden_gast:    { datei:'bilder/chat_senden_gast.png',    ausschnitt:[789, 1635, 282, 282] },
   chatbalken: { datei:'bilder/chatbalken.png', ausschnitt:[66,262,962,183] },
   pw_bar:     { datei:'bilder/passwort_bar.png',           ausschnitt:[108,1359,868,236] },
   pw_tuerkis: { datei:'bilder/passwort_stift_tuerkis.png', ausschnitt:[382,101,308,1099] },
@@ -167,6 +182,7 @@ const passwortseite = document.getElementById('passwortseite');
 const hauptseite = document.getElementById('hauptseite');
 const wahlseite = document.getElementById('wahlseite');
 const neuseite = document.getElementById('neuseite');
+const chatseite = document.getElementById('chatseite');
 
 // Sucht in einem Bild den Bereich, der nicht durchsichtig ist
 function ausschnittFinden(img, reserve) {
@@ -304,7 +320,11 @@ async function chatsLaden() {
     const charaktere = await antwort.json();
     if (nummer !== ladeNummer) return;          // inzwischen neu geladen
     if (!charaktere.length) return listenHinweis('Noch keine Charaktere');
-    document.getElementById('chatliste').replaceChildren(...charaktere.map(chatBalken));
+    document.getElementById('chatliste').replaceChildren(...charaktere.map(c => {
+      const balken = chatBalken(c);
+      anklickbar(balken, 'Chat mit ' + c.name + ' öffnen', () => { klick(); chatZeigen(c); });
+      return balken;
+    }));
     chatsFiltern();
   } catch (e) {
     console.warn(e);
@@ -343,6 +363,15 @@ function chatBalken(c) {
   lage(status, 290, 368, 710, 60);
   balken.append(rahmen, name, status);
   return balken;
+}
+
+function anklickbar(element, beschriftung, aktion) {
+  element.classList.add('chatbalken-klick');
+  element.tabIndex = 0;
+  element.setAttribute('role', 'button');
+  element.setAttribute('aria-label', beschriftung);
+  element.onclick = aktion;
+  element.onkeydown = t => { if (t.key === 'Enter') aktion(); };
 }
 
 // Suche nach Name, Welt und Geschichte
@@ -575,6 +604,134 @@ function zurHauptseite() {
   hauptseite.hidden = false;
 }
 
+// ---------- Chat ----------
+let chatBilder = null;      // die geladenen Grafiken (wird in start() gesetzt)
+
+// Die Fragen, die man diesem Charakter stellen kann. Das Eintragen folgt als Nächstes.
+// Zum Ausprobieren: "?test" an die Internetadresse hängen, dann erscheinen Beispiele.
+function fragenVon(charakter) {
+  return new URLSearchParams(location.search).has('test')
+    ? ['Wie alt bist du?', 'Woher kommst du?', 'Was ist dein Lieblingsessen?',
+       'Hast du Geschwister?', 'Wovor hast du Angst?']
+    : [];
+}
+
+function chatZeigen(charakter) {
+  const teile = chatBilder, farbe = gewaehlterStift;
+  chatseite.replaceChildren();
+  const element = (art, klasse = '', eltern = chatseite) => {
+    const k = document.createElement(art);
+    k.className = klasse;
+    eltern.appendChild(k);
+    return k;
+  };
+  const lage = (k, x, y, b, h) => Object.assign(k.style,
+    { left: x / 10.8 + '%', top: y / 19.2 + '%', width: b / 10.8 + '%', height: h / 19.2 + '%' });
+  const kopie = teil => ({ img: teil.img.cloneNode(), a: teil.a });
+  const grafik = (teil, klasse = 'teil') => {
+    const k = element('div', klasse);
+    anOriginalstelle(k, kopie(teil));
+    return k;
+  };
+
+  const grund = element('img', 'hintergrund');
+  grund.src = `bilder/main_hintergrund_${farbe}.png`;
+  grund.alt = '';
+
+  // Oben: derselbe Chatbalken wie in der Liste
+  const kopf = element('div', 'chatkopf');
+  lage(kopf, teile.chatbalken.a[0], 65, teile.chatbalken.a[2], teile.chatbalken.a[3]);
+  const balken = chatBalken(charakter);
+  anklickbar(balken, 'Profil von ' + charakter.name, klick);   // das Profil folgt später
+  kopf.appendChild(balken);
+
+  // Mitte: Chatverlauf (noch leer)
+  grafik(teile.chatbereich);
+  const verlauf = element('div');
+  verlauf.id = 'chatverlauf';
+  lage(verlauf, 75, 275, 935, 1380);
+
+  // Vorschlagsfeld (erscheint beim Antippen des Nachrichten-Felds)
+  const vorschlaege = element('div');
+  vorschlaege.hidden = true;
+  const vorschlagsbild = element('div', 'teil', vorschlaege);
+  anOriginalstelle(vorschlagsbild, kopie(teile.chat_vorschlaege));
+  const liste = element('div', 'vorschlagsliste', vorschlaege);
+  lage(liste, 82, 1258, 926, 372);
+
+  // Unten: Nachrichten-Feld, darauf Zurück und Senden
+  const schreibfeld = grafik(teile.chat_schreibfeld);
+  const platz = element('div', 'eingabeplatz');
+  lage(platz, 302, 1690, 476, 145);
+  const feld = element('textarea', '', platz);
+  feld.id = 'nachricht';
+  feld.rows = 1;
+  feld.maxLength = 200;
+  feld.setAttribute('aria-label', 'Nachricht');
+
+  function vorschlaegeZeigen() {
+    const wort = feld.value.trim().toLowerCase();
+    const alle = fragenVon(charakter);
+    const passend = alle.filter(f => f.toLowerCase().includes(wort));
+    liste.replaceChildren(...passend.map(frage => {
+      const k = document.createElement('button');
+      k.type = 'button';
+      k.textContent = frage;
+      k.onclick = () => {
+        klick();
+        feld.value = frage;
+        einpassen(feld);
+        vorschlaege.hidden = true;
+        feld.blur();                       // Handy-Tastatur schließen
+      };
+      return k;
+    }));
+    if (!passend.length) {
+      const p = element('p', 'hinweis', liste);
+      p.textContent = alle.length ? 'Keine passende Frage' : 'Noch keine Fragen';
+    }
+    vorschlaege.hidden = false;
+  }
+  feld.onfocus = feld.onclick = vorschlaegeZeigen;
+  feld.oninput = () => {
+    feld.value = feld.value.replace(/\n/g, ' ');
+    einpassen(feld);
+    vorschlaegeZeigen();
+  };
+  const senden = () => klick();            // das Abschicken folgt später
+  feld.onkeydown = t => {
+    if (t.key === 'Enter') { t.preventDefault(); senden(); }
+    if (t.key === 'Escape') vorschlaege.hidden = true;
+  };
+  schreibfeld.onclick = platz.onclick = () => feld.focus();
+
+  const sendeknopf = neuerKnopf('Senden', chatseite);
+  anOriginalstelle(sendeknopf, kopie(teile['chat_senden_' + farbe]));
+  sendeknopf.style.borderRadius = '50%';
+  sendeknopf.onclick = () => { vorschlaege.hidden = true; senden(); };
+
+  const [wx, wy, wb] = teile.weiteres.a;
+  const zurueck = neuerKnopf('Zurück zur Hauptseite', chatseite);
+  platzieren(zurueck, kopie(teile.zurueck), wy);
+  zurueck.style.left = (1080 - wx - wb) / 10.8 + '%';
+  zurueck.style.borderRadius = '50%';
+  zurueck.onclick = () => { klick(); chatSchliessen(); hauptseite.hidden = false; };
+
+  // Antippen an anderer Stelle schließt das Vorschlagsfeld
+  chatseite.onpointerdown = t => {
+    if (![vorschlaege, platz, schreibfeld].some(k => k.contains(t.target))) vorschlaege.hidden = true;
+  };
+
+  hauptseite.hidden = true;
+  chatseite.hidden = false;
+  einpassen(feld);
+}
+
+function chatSchliessen() {
+  chatseite.hidden = true;
+  chatseite.replaceChildren();
+}
+
 // ---------- Passwortseite ----------
 let gewaehlterStift = null;
 let wechselt = false;                        // verhindert Doppelklicks beim Umblättern
@@ -585,6 +742,7 @@ function zurStartseite() {
   wahlseite.hidden = true;
   neuseite.hidden = true;
   neuseite.replaceChildren();
+  chatSchliessen();
   entwurf = null;
   document.body.style.background = '';
   const suchfeld = document.getElementById('suchfeld');
@@ -828,6 +986,7 @@ async function start() {
   const geladen = await Promise.all(namen.map(n => laden(BILDER[n])));
   const teile = Object.fromEntries(namen.map((n, i) => [n, geladen[i]]));
 
+  chatBilder = teile;
   hauptseiteBauen(teile);
   wahlseiteBauen(teile);
   ['gast','lila','tuerkis'].forEach(n => { new Image().src = `bilder/main_hintergrund_${n}.png`; });
