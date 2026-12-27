@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PurplePenProductions</title>
+<style>
+  html, body { margin:0; height:100%; background:#fff; }
+  body { display:flex; align-items:center; justify-content:center; overflow:hidden; }
+  /* Die "Bühne" hat immer das Format deiner Zeichnungen (1080 x 1920) */
+  #buehne { position:relative; width:min(100vw, 56.25vh); aspect-ratio:9/16; container-type:inline-size; }
+  @supports (height:100dvh) { #buehne { width:min(100vw, 56.25dvh); } }
+  .seite { position:absolute; inset:0; }
+  .hintergrund { position:absolute; inset:0; width:100%; height:100%; }
+  [hidden] { display:none !important; }
+
+  /* Passwort-Leiste */
+  .barinhalt { position:absolute; pointer-events:none; }
+  .barmitte { position:absolute; left:6%; top:20%; width:88%; height:62%;
+              display:flex; align-items:center; justify-content:center;
+              color:#f00; font:7cqw Roboto, Arial, sans-serif; white-space:nowrap; }
+  .barmitte form { width:100%; height:100%; pointer-events:auto; }
+  .barmitte input { width:100%; height:100%; border:0; outline:0; background:transparent;
+                    text-align:center; font:inherit; color:#000; }
+.teil { position:absolute; overflow:hidden; }
+  .teil img { position:absolute; max-width:none; pointer-events:none; user-select:none; }
+
+  /* Hauptseite */
+  #suchfeld { position:absolute; border:0; outline:0; background:transparent; color:#000;
+              font:6cqw Roboto, Arial, sans-serif; padding:0; }
+  #chatliste { position:absolute; overflow-y:auto; box-sizing:border-box; padding-bottom:26cqw; }
+
+.teil, button .teil { display:block; }
+  .teil img { display:block; }
+  /* Wahlseite: ausgegraute Knöpfe */
+  button:disabled.ausgegraut { cursor:default; }
+  button.ausgegraut.weiteres { filter:grayscale(1) brightness(.7); }
+  button.ausgegraut.option { filter:grayscale(1); opacity:.35; }
+  button.option { overflow:visible; }
+
+  .richtig { animation:gruen .4s ease-in-out 3; }
+  @keyframes gruen { 0%,100% { background:transparent } 50% { background:#3fd05a } }
+  button { position:absolute; padding:0; border:0; background:none; overflow:hidden;
+           cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  button:focus-visible { outline:3px solid #c44ad8; outline-offset:4px; border-radius:12px; }
+  button img { position:absolute; max-width:none; pointer-events:none; user-select:none; }
+  .wackeln { animation:wackeln .5s ease-in-out; }
+  @keyframes wackeln {
+    0%,100% { transform:rotate(0) }
+    20% { transform:rotate(-6deg) }
+    40% { transform:rotate(5deg) }
+    60% { transform:rotate(-3deg) }
+    80% { transform:rotate(2deg) }
+  }
+</style>
+</head>
+<body>
+<main id="buehne">
+  <section id="startseite" class="seite">
+    <img class="hintergrund" src="bilder/hintergrund.png" alt="">
+  </section>
+  <section id="passwortseite" class="seite" hidden>
+    <img class="hintergrund" src="bilder/passwort_hintergrund.png" alt="">
+  </section>
+  <section id="hauptseite" class="seite" hidden>
+    <img class="hintergrund" id="haupthintergrund" alt="">
+  </section>
+  <section id="wahlseite" class="seite" hidden>
+    <img class="hintergrund" id="wahlhintergrund" alt="">
+  </section>
+</main>
+
+<script>
+// ===== EINSTELLUNGEN: Hier kannst du gefahrlos Zahlen ändern =====
+const HILFE_DAUER_SEKUNDEN = 10;
+const ABSTAND_OBEN = 130;            // Rand über dem Logo
+const ABSTAND_LOGO_STIFTE = 150;     // zwischen Logo und erstem Stift
+const ABSTAND_STIFTE = 75;           // zwischen den Stiften
+const PW_ABSTAND_OBEN = 190;         // Passwortseite: Rand über dem Stift
+const PW_ABSTAND_BAR = 170;          // zwischen Stift und Passwort-Leiste
+
+const ZURUECK_RAND = 30;             // Abstand des Zurück-Knopfs von oben und links
+
+// Farbe am Rand der Hauptseite (passend zum Hintergrundbild)
+const RANDFARBEN = { gast:'#e1a61e', lila:'#c449d7', tuerkis:'#2aa1a7' };
+
+// Wahlseite: Lage der vier Knöpfe (in Bild-Pixeln)
+const WAHL_SPALTEN = [300, 780];     // Mitte linke / rechte Spalte
+const WAHL_REIHEN  = [395, 976];     // Oberkante obere / untere Reihe
+const WAHL_ABSTAND_TEXT = 28;        // zwischen Kreis und Bezeichnung
+
+// Verbindung zu Supabase (diese beiden Werte dürfen öffentlich sein)
+const SUPABASE_URL = 'https://ucmfzymeprugpldijrrm.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_88IKm2epGlO_cPsh2ftHZg_14c1kZa3';
+// Welcher Stift gehört zu welchem Autoren-Konto? Die Passwörter liegen nur bei Supabase.
+const KONTEN = { lila:'lila@example.com', tuerkis:'tuerkis@example.com' };
+
+// ausschnitt = [links, oben, Breite, Höhe] der Zeichnung im Bild.
+// Wird normalerweise automatisch erkannt; diese Werte sind nur die Reserve.
+const BILDER = {
+  logo:    { datei:'bilder/logo.png',          ausschnitt:[225,110,641,641] },
+  hilfe:   { datei:'bilder/hilfe.png',         ausschnitt:[225,110,641,641] },
+  tuerkis: { datei:'bilder/stift_tuerkis.png', ausschnitt:[154,927,809,228] },
+  lila:    { datei:'bilder/stift_lila.png',    ausschnitt:[137,1216,809,228] },
+  gast:    { datei:'bilder/stift_gast.png',    ausschnitt:[133,1519,809,227] },
+  zurueck:    { datei:'bilder/zurueck.png',                ausschnitt:[789,1635,282,282] },
+  chatbereich: { datei:'bilder/main_chatbereich.png',      ausschnitt:[66,265,957,1584] },
+  suche:      { datei:'bilder/main_suche.png',             ausschnitt:[61,64,975,137] },
+  weiteres:   { datei:'bilder/main_weiteres.png',          ausschnitt:[789,1635,282,282] },
+  wahl_bereich: { datei:'bilder/wahl_bereich.png', ausschnitt:[66, 265, 957, 1301] },
+  wahl_neu: { datei:'bilder/wahl_neu.png', ausschnitt:[130, 325, 282, 283] },
+  wahl_spiel: { datei:'bilder/wahl_spiel.png', ausschnitt:[635, 334, 282, 283] },
+  wahl_welten: { datei:'bilder/wahl_welten.png', ausschnitt:[117, 977, 282, 283] },
+  wahl_hilfe: { datei:'bilder/wahl_hilfe.png', ausschnitt:[644, 988, 282, 283] },
+  wahl_text_neu: { datei:'bilder/wahl_text_neu.png', ausschnitt:[166, 646, 202, 120] },
+  wahl_text_spiel: { datei:'bilder/wahl_text_spiel.png', ausschnitt:[665, 631, 218, 150] },
+  wahl_text_welten: { datei:'bilder/wahl_text_welten.png', ausschnitt:[106, 1295, 274, 112] },
+  wahl_text_hilfe: { datei:'bilder/wahl_text_hilfe.png', ausschnitt:[670, 1298, 193, 119] },
+  pw_bar:     { datei:'bilder/passwort_bar.png',           ausschnitt:[108,1359,868,236] },
+  pw_tuerkis: { datei:'bilder/passwort_stift_tuerkis.png', ausschnitt:[382,101,308,1099] },
+  pw_lila:    { datei:'bilder/passwort_stift_lila.png',    ausschnitt:[376,113,306,1090] },
+  pw_gast:    { datei:'bilder/passwort_stift_gast.png',    ausschnitt:[376,108,304,1080] }
+};
+// ==================================================================
+
+const startseite = document.getElementById('startseite');
+const passwortseite = document.getElementById('passwortseite');
+const hauptseite = document.getElementById('hauptseite');
+const wahlseite = document.getElementById('wahlseite');
+
+// Sucht in einem Bild den Bereich, der nicht durchsichtig ist
+function ausschnittFinden(img, reserve) {
+  try {
+    const c = document.createElement('canvas');
+    const b = c.width = img.naturalWidth, h = c.height = img.naturalHeight;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    const d = ctx.getImageData(0, 0, b, h).data;
+    let x1 = b, y1 = h, x2 = -1, y2 = -1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < b; x++) {
+      if (d[(y * b + x) * 4 + 3] > 40) {
+        x1 = Math.min(x1, x); x2 = Math.max(x2, x);
+        y1 = Math.min(y1, y); y2 = Math.max(y2, y);
+      }
+    }
+    return x2 < 0 ? reserve : [x1, y1, x2 - x1 + 1, y2 - y1 + 1];
+  } catch (e) { return reserve; }   // z. B. beim Öffnen per Doppelklick
+}
+
+function laden(info) {
+  return new Promise(fertig => {
+    const img = new Image();
+    img.onload = () => fertig({ img, a: ausschnittFinden(img, info.ausschnitt) });
+    img.onerror = () => { console.warn('Bild fehlt:', info.datei); fertig({ img, a: info.ausschnitt }); };
+    img.src = info.datei;
+  });
+}
+
+// Setzt einen Knopf waagrecht mittig auf die Höhe "oben" (in Bild-Pixeln)
+function platzieren(knopf, teil, oben) {
+  const [x, y, b, h] = teil.a;
+  Object.assign(knopf.style, {
+    left: (1080 - b) / 2 / 10.8 + '%', top: oben / 19.2 + '%',
+    width: b / 10.8 + '%', height: h / 19.2 + '%'
+  });
+  Object.assign(teil.img.style, {
+    width: (teil.img.naturalWidth || 1080) / b * 100 + '%',
+    left: -x / b * 100 + '%', top: -y / h * 100 + '%'
+  });
+  teil.img.alt = '';
+  knopf.replaceChildren(teil.img);
+}
+
+function neuerKnopf(beschriftung, seite = startseite) {
+  const k = document.createElement('button');
+  k.type = 'button';
+  k.setAttribute('aria-label', beschriftung);
+  seite.appendChild(k);
+  return k;
+}
+
+// Geräusche, direkt im Browser erzeugt (keine Audiodateien nötig)
+let audio;
+function ton(form, von, bis, start, dauer, lautstaerke) {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume();
+    const t = audio.currentTime + start;
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = form;
+    o.frequency.setValueAtTime(von, t);
+    o.frequency.exponentialRampToValueAtTime(bis, t + dauer);
+    g.gain.setValueAtTime(lautstaerke, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dauer);
+    o.connect(g).connect(audio.destination);
+    o.start(t); o.stop(t + dauer);
+  } catch (e) {}
+}
+const klick         = () => ton('square', 1800, 300, 0, 0.05, 0.25);
+const klangRichtig  = () => { ton('sine', 660, 660, 0, 0.18, 0.3); ton('sine', 990, 990, 0.14, 0.4, 0.3); };
+const klangFalsch   = () => { ton('sawtooth', 180, 150, 0, 0.18, 0.2); ton('sawtooth', 140, 100, 0.2, 0.3, 0.2); };
+
+// ---------- Anmeldung ----------
+let sitzung = null;          // Zugang eines angemeldeten Autors (bis zum Zurück zum Start)
+
+// Ergebnis: 'ok', 'falsch' oder 'fehler' (keine Verbindung o. Ä.)
+async function anmelden(stift, passwort) {
+  try {
+    const antwort = await fetch(SUPABASE_URL + '/auth/v1/token?grant_type=password', {
+      method: 'POST',
+      headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: KONTEN[stift], password: passwort })
+    });
+    const daten = await antwort.json();
+    if (antwort.ok && daten.access_token) { sitzung = daten; return 'ok'; }
+    if (daten.error_code === 'invalid_credentials' || daten.error === 'invalid_grant') return 'falsch';
+    console.warn('Anmeldung nicht möglich:', daten);
+    return 'fehler';
+  } catch (e) {
+    console.warn('Anmeldung nicht möglich:', e);
+    return 'fehler';
+  }
+}
+
+// ---------- Passwortseite ----------
+let gewaehlterStift = null;
+let wechselt = false;                        // verhindert Doppelklicks beim Umblättern
+function zurStartseite() {
+  klick();
+  passwortseite.hidden = true;
+  hauptseite.hidden = true;
+  wahlseite.hidden = true;
+  document.body.style.background = '';
+  const suchfeld = document.getElementById('suchfeld');
+  if (suchfeld) suchfeld.value = '';
+  startseite.hidden = false;
+  startseite.querySelectorAll('.wackeln').forEach(e => e.classList.remove('wackeln'));
+  gewaehlterStift = null;
+  sitzung = null;
+  wechselt = false;
+}
+function zugangErlaubt(stift) {
+  console.log('Zugang erlaubt:', stift);
+  hauptseiteZeigen(stift);
+}
+
+function passwortseiteZeigen(stift, teile) {
+  gewaehlterStift = stift;
+  passwortseite.querySelectorAll('button, .barinhalt').forEach(e => e.remove());
+  const gast = stift === 'gast';
+
+  const bild = teile['pw_' + stift];
+  const grosserStift = neuerKnopf('Gewählter Stift', passwortseite);
+  platzieren(grosserStift, bild, PW_ABSTAND_OBEN);
+  grosserStift.disabled = true;
+  grosserStift.style.cursor = 'default';
+
+  const bar = neuerKnopf(gast ? 'Willkommen! Weiter' : 'Passwort eingeben', passwortseite);
+  platzieren(bar, teile.pw_bar, PW_ABSTAND_OBEN + bild.a[3] + PW_ABSTAND_BAR);
+
+  const inhalt = document.createElement('div');
+  inhalt.className = 'barinhalt';
+  ['left', 'top', 'width', 'height'].forEach(k => inhalt.style[k] = bar.style[k]);
+  const mitte = document.createElement('div');
+  mitte.className = 'barmitte';
+  mitte.setAttribute('aria-live', 'polite');
+  inhalt.appendChild(mitte);
+  passwortseite.appendChild(inhalt);
+
+  const grundtext = gast ? 'Willkommen!' : 'Passwort?';
+  mitte.textContent = grundtext;
+  let blinkt = false;
+
+  function richtig() {
+    blinkt = true;
+    klangRichtig();
+    mitte.textContent = gast ? grundtext : '';
+    mitte.classList.add('richtig');
+    mitte.addEventListener('animationend', () => {
+      mitte.classList.remove('richtig');
+      zugangErlaubt(stift);
+    }, { once:true });
+  }
+
+  function eingabeOeffnen() {
+    const formular = document.createElement('form');
+    const feld = document.createElement('input');
+    feld.type = 'password';
+    feld.autocomplete = 'off';
+    feld.enterKeyHint = 'go';
+    feld.setAttribute('aria-label', 'Passwort, mit Enter bestätigen');
+    formular.appendChild(feld);
+    mitte.replaceChildren(formular);
+    feld.focus();
+    let prueft = false;
+    formular.onsubmit = async ereignis => {
+      ereignis.preventDefault();
+      if (prueft || !feld.value) return;
+      prueft = true;
+      feld.readOnly = true;
+      const ergebnis = await anmelden(stift, feld.value);
+      // Wurde inzwischen "Zurück" gedrückt, passiert nichts mehr
+      if (!feld.isConnected || passwortseite.hidden) { sitzung = null; return; }
+      if (ergebnis === 'ok') {
+        richtig();
+      } else {
+        klangFalsch();
+        mitte.textContent = ergebnis === 'falsch' ? 'Falsches Passwort' : 'Keine Verbindung';
+      }
+    };
+  }
+
+  bar.onclick = () => {
+    if (blinkt) return;
+    if (gast) return richtig();
+    const feld = mitte.querySelector('input');
+    if (feld) feld.focus(); else eingabeOeffnen();
+  };
+
+  const zurueck = neuerKnopf('Zurück zum Start', passwortseite);
+  platzieren(zurueck, teile.zurueck, ZURUECK_RAND);
+  zurueck.style.left = ZURUECK_RAND / 10.8 + '%';
+  zurueck.style.borderRadius = '50%';
+  zurueck.onclick = zurStartseite;
+
+  startseite.hidden = true;
+  passwortseite.hidden = false;
+}
+
+// ---------- Hauptseite ----------
+// Setzt ein Element genau an die Stelle, an der es im Bild gezeichnet ist
+function anOriginalstelle(element, teil, links = teil.a[0]) {
+  platzieren(element, teil, teil.a[1]);
+  element.style.left = links / 10.8 + '%';
+}
+
+function hauptseiteBauen(teile) {
+  const flaeche = (klasse) => {
+    const d = document.createElement('div');
+    d.className = klasse;
+    hauptseite.appendChild(d);
+    return d;
+  };
+  // Lage eines Bereichs in Bild-Pixeln
+  const lage = (e, x, y, b, h) => Object.assign(e.style,
+    { left: x / 10.8 + '%', top: y / 19.2 + '%', width: b / 10.8 + '%', height: h / 19.2 + '%' });
+
+  // Chatbereich (mittig). In #chatliste kommen später die Chats.
+  const [, cy, cb, ch] = teile.chatbereich.a;
+  platzieren(flaeche('teil'), teile.chatbereich, cy);
+  const liste = flaeche('');
+  liste.id = 'chatliste';
+  lage(liste, (1080 - cb) / 2 + 12, cy + 8, cb - 24, ch - 16);
+
+  // Suchleiste mit Eingabefeld
+  const [, sy, sb, sh] = teile.suche.a;
+  platzieren(flaeche('teil'), teile.suche, sy);
+  const feld = document.createElement('input');
+  feld.id = 'suchfeld';
+  feld.type = 'search';
+  feld.autocomplete = 'off';
+  feld.setAttribute('aria-label', 'Chats suchen');
+  lage(feld, (1080 - sb) / 2 + 175, sy + 10, sb - 200, sh - 20);
+  hauptseite.appendChild(feld);
+
+  // Weiteres unten rechts, Zurück gespiegelt unten links
+  const [wx, , wb] = teile.weiteres.a;
+  const weiteres = neuerKnopf('Weitere Optionen', hauptseite);
+  anOriginalstelle(weiteres, teile.weiteres);
+  weiteres.style.borderRadius = '50%';
+  weiteres.onclick = () => { klick(); wahlseiteZeigen(); };
+
+  const zurueck = neuerKnopf('Zurück zum Start', hauptseite);
+  const bild = { img: teile.zurueck.img.cloneNode(), a: teile.zurueck.a };
+  platzieren(zurueck, bild, teile.weiteres.a[1]);
+  zurueck.style.left = (1080 - wx - wb) / 10.8 + '%';
+  zurueck.style.borderRadius = '50%';
+  zurueck.onclick = zurStartseite;
+}
+
+function hauptseiteZeigen(stift) {
+  document.getElementById('haupthintergrund').src = `bilder/main_hintergrund_${stift}.png`;
+  document.body.style.background = RANDFARBEN[stift];
+  passwortseite.hidden = true;
+  hauptseite.hidden = false;
+}
+
+// ---------- Wahlseite ----------
+function wahlseiteBauen(teile) {
+  const kopie = teil => ({ img: teil.img.cloneNode(), a: teil.a });
+  const element = (art, klasse = '') => {
+    const e = document.createElement(art);
+    e.className = klasse;
+    wahlseite.appendChild(e);
+    return e;
+  };
+  const lage = (e, x, y, b, h, rahmenB = 1080, rahmenH = 1920) => Object.assign(e.style,
+    { left: x / rahmenB * 100 + '%', top: y / rahmenH * 100 + '%',
+      width: b / rahmenB * 100 + '%', height: h / rahmenH * 100 + '%' });
+
+  // Weißer Wahlbereich
+  platzieren(element('div', 'teil'), kopie(teile.wahl_bereich), teile.wahl_bereich.a[1]);
+
+  // Suchleiste: führt zurück zur Hauptseite
+  const [, sy, sb, sh] = teile.suche.a;
+  const suche = element('button');
+  suche.type = 'button';
+  suche.setAttribute('aria-label', 'Chats suchen');
+  platzieren(suche, kopie(teile.suche), sy);
+  suche.onclick = () => {
+    klick();
+    wahlseite.hidden = true;
+    hauptseite.hidden = false;
+    document.getElementById('suchfeld').focus();
+  };
+
+  // Zurück (zur Hauptseite) und Weiteres (ausgegraut)
+  const [wx, wy, wb] = teile.weiteres.a;
+  const zurueck = neuerKnopf('Zurück zur Hauptseite', wahlseite);
+  platzieren(zurueck, kopie(teile.zurueck), wy);
+  zurueck.style.left = (1080 - wx - wb) / 10.8 + '%';
+  zurueck.style.borderRadius = '50%';
+  zurueck.onclick = () => { klick(); wahlseite.hidden = true; hauptseite.hidden = false; };
+
+  const weiteres = neuerKnopf('Weitere Optionen', wahlseite);
+  anOriginalstelle(weiteres, { img: teile.weiteres.img.cloneNode(), a: teile.weiteres.a });
+  weiteres.classList.add('ausgegraut', 'weiteres');
+  weiteres.disabled = true;
+
+  // Die vier Wahlknöpfe mit Bezeichnung
+  [['neu', 'Neu', 0, 0], ['spiel', 'Spiel', 1, 0],
+   ['welten', 'Welten', 0, 1], ['hilfe', 'Hilfe', 1, 1]].forEach(([name, text, spalte, reihe]) => {
+    const kreis = teile['wahl_' + name], wort = teile['wahl_text_' + name];
+    const [, , kb, kh] = kreis.a, [, , tb, th] = wort.a;
+    const breite = Math.max(kb, tb), hoehe = kh + WAHL_ABSTAND_TEXT + th;
+    const knopf = neuerKnopf(text, wahlseite);
+    knopf.id = 'wahl-' + name;
+    knopf.classList.add('option');
+    lage(knopf, WAHL_SPALTEN[spalte] - breite / 2, WAHL_REIHEN[reihe], breite, hoehe);
+    [[kreis, 0], [wort, kh + WAHL_ABSTAND_TEXT]].forEach(([teil, oben]) => {
+      const [x, y, b, h] = teil.a;
+      const huelle = document.createElement('span');
+      huelle.className = 'teil';
+      lage(huelle, (breite - b) / 2, oben, b, h, breite, hoehe);
+      const img = teil.img.cloneNode();
+      img.alt = '';
+      lage(img, -x, -y, 1080, 1920, b, h);
+      huelle.appendChild(img);
+      knopf.appendChild(huelle);
+    });
+    knopf.onclick = klick;              // Funktionen folgen später
+  });
+}
+
+function wahlseiteZeigen() {
+  document.getElementById('wahlhintergrund').src = document.getElementById('haupthintergrund').src;
+  const neu = document.getElementById('wahl-neu');
+  const gast = gewaehlterStift === 'gast';
+  neu.disabled = gast;                   // Gäste können nichts Neues anlegen
+  neu.classList.toggle('ausgegraut', gast);
+  hauptseite.hidden = true;
+  wahlseite.hidden = false;
+}
+
+async function start() {
+  const namen = Object.keys(BILDER);
+  const geladen = await Promise.all(namen.map(n => laden(BILDER[n])));
+  const teile = Object.fromEntries(namen.map((n, i) => [n, geladen[i]]));
+
+  hauptseiteBauen(teile);
+  wahlseiteBauen(teile);
+  ['gast','lila','tuerkis'].forEach(n => { new Image().src = `bilder/main_hintergrund_${n}.png`; });
+
+  // Logo <-> Hilfe
+  const logo = neuerKnopf('Hilfe anzeigen');
+  let zeigtHilfe = false, wecker;
+  function zeigen(hilfe) {
+    zeigtHilfe = hilfe;
+    platzieren(logo, hilfe ? teile.hilfe : teile.logo, ABSTAND_OBEN);
+    logo.setAttribute('aria-label', hilfe
+      ? 'Wer bist du? Autor: bunter Stift. Gast: grauer Stift. Zum Schließen klicken.'
+      : 'Hilfe anzeigen');
+    clearTimeout(wecker);
+    if (hilfe) wecker = setTimeout(() => zeigen(false), HILFE_DAUER_SEKUNDEN * 1000);
+  }
+  logo.onclick = () => zeigen(!zeigtHilfe);
+  zeigen(false);
+
+  // Stifte
+  let oben = ABSTAND_OBEN + teile.logo.a[3] + ABSTAND_LOGO_STIFTE;
+  [['tuerkis','Autor (türkiser Stift)'],
+   ['lila','Autor (lila Stift)'],
+   ['gast','Gast (grauer Stift)']].forEach(([name, text]) => {
+    const k = neuerKnopf(text);
+    platzieren(k, teile[name], oben);
+    oben += teile[name].a[3] + ABSTAND_STIFTE;
+    k.onclick = () => {
+      klick();
+      k.classList.remove('wackeln'); void k.offsetWidth; k.classList.add('wackeln');
+      if (wechselt) return;
+      wechselt = true;                       // erst wackeln, dann umblättern
+      setTimeout(() => passwortseiteZeigen(name, teile), 650);
+    };
+  });
+}
+start();
+</script>
+</body>
+</html>
