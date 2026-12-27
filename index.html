@@ -78,6 +78,9 @@
                 text-align:center; line-height:1.2; color:#000; font-family:var(--schrift); }
   .profiltext span { margin:auto 0; }
 
+  .profilfeld textarea { text-align:center; }
+  .profilfeld textarea::placeholder { color:#999; }
+
   .richtig { animation:gruen .4s ease-in-out 3; }
   @keyframes gruen { 0%,100% { background:transparent } 50% { background:#3fd05a } }
   button { position:absolute; padding:0; border:0; background:none; overflow:hidden;
@@ -207,6 +210,10 @@ const BILDER = {
   profil_edit_lila: { datei:'bilder/profil_edit_lila.png', ausschnitt:[789, 1635, 282, 282] },
   profil_edit_tuerkis: { datei:'bilder/profil_edit_tuerkis.png', ausschnitt:[789, 1635, 282, 282] },
   profil_rahmen_gast: { datei:'bilder/profil_rahmen_gast.png', ausschnitt:[264, 89, 558, 562] },
+  edit_loeschen: { datei:'bilder/edit_loeschen.png', ausschnitt:[403, 1636, 282, 283] },
+  edit_fenster: { datei:'bilder/edit_fenster.png', ausschnitt:[66, 670, 957, 956] },
+  edit_ja: { datei:'bilder/edit_ja.png', ausschnitt:[99, 866, 458, 91] },
+  edit_nein: { datei:'bilder/edit_nein.png', ausschnitt:[549, 866, 440, 92] },
   chatbalken: { datei:'bilder/chatbalken.png', ausschnitt:[66,262,962,183] },
   pw_bar:     { datei:'bilder/passwort_bar.png',           ausschnitt:[108,1359,868,236] },
   pw_tuerkis: { datei:'bilder/passwort_stift_tuerkis.png', ausschnitt:[382,101,308,1099] },
@@ -293,6 +300,14 @@ function ton(form, von, bis, start, dauer, lautstaerke) {
 }
 const klick         = () => ton('square', 1800, 300, 0, 0.05, 0.25);
 const klangRichtig  = () => { ton('sine', 660, 660, 0, 0.18, 0.3); ton('sine', 990, 990, 0.14, 0.4, 0.3); };
+const klangDrama    = () => {          // "dam – dam – DAAAAM" mit Grollen
+  [[0, 0.22, 147], [0.3, 0.22, 139], [0.6, 1.5, 98]].forEach(([start, dauer, hoehe]) => {
+    ton('sawtooth', hoehe, hoehe * 0.97, start, dauer, 0.22);
+    ton('square', hoehe / 2, hoehe / 2 * 0.95, start, dauer, 0.14);
+    ton('sine', hoehe * 1.5, hoehe * 1.42, start, dauer, 0.12);
+  });
+  ton('sawtooth', 60, 28, 0.6, 1.9, 0.3);
+};
 const klangFalsch   = () => { ton('sawtooth', 180, 150, 0, 0.18, 0.2); ton('sawtooth', 140, 100, 0.2, 0.3, 0.2); };
 
 // ---------- Anmeldung ----------
@@ -433,9 +448,8 @@ const FOTO_PIXEL = 512;                    // Größe des gespeicherten Bildes
 let entwurf = null;      // alles, was zum gerade offenen Formular gehört
 
 // Verkleinert die Schrift, bis der Text ins Feld passt
-function einpassen(feld) {
+function einpassen(feld, groesse = 6) {
   const platz = feld.parentElement;
-  let groesse = 6;
   const setzen = () => {
     feld.style.fontSize = groesse + 'cqw';
     feld.style.height = '0';
@@ -447,6 +461,85 @@ function einpassen(feld) {
     setzen();
   }
   feld.style.height = Math.min(feld.offsetHeight, platz.clientHeight) + 'px';
+}
+
+// Rundes Bildfeld: antippen = wählen, ziehen = verschieben, Mausrad oder zwei Finger = zoomen.
+// Das gewählte Bild steht danach in e.bild; "melden" zeigt Hinweise an.
+function fotoFeld(eltern, kreis, e, melden) {
+  const flaecheFoto = document.createElement('canvas');
+  flaecheFoto.className = 'foto';
+  eltern.appendChild(flaecheFoto);
+  flaecheFoto.width = flaecheFoto.height = FOTO_PIXEL;
+  Object.assign(flaecheFoto.style, {
+    left: (kreis.x - kreis.d / 2) / 10.8 + '%', top: (kreis.y - kreis.d / 2) / 19.2 + '%',
+    width: kreis.d / 10.8 + '%', height: kreis.d / 19.2 + '%' });
+  flaecheFoto.tabIndex = 0;
+  flaecheFoto.setAttribute('role', 'button');
+  flaecheFoto.setAttribute('aria-label', 'Profilbild wählen');
+
+  const wahl = document.createElement('input');
+  wahl.type = 'file';
+  wahl.accept = 'image/*';
+  wahl.hidden = true;
+
+  function zeichnen() {
+    const stift = flaecheFoto.getContext('2d');
+    if (!e.bild) return;                    // ohne neues Bild bleibt das Feld durchsichtig
+    stift.fillStyle = '#fff';
+    stift.fillRect(0, 0, FOTO_PIXEL, FOTO_PIXEL);
+    const mass = FOTO_PIXEL / Math.min(e.bild.naturalWidth, e.bild.naturalHeight) * e.zoom;
+    const b = e.bild.naturalWidth * mass, h = e.bild.naturalHeight * mass;
+    // Der Kreis bleibt immer ganz gefüllt
+    e.x = Math.max(-(b - FOTO_PIXEL) / 2, Math.min((b - FOTO_PIXEL) / 2, e.x));
+    e.y = Math.max(-(h - FOTO_PIXEL) / 2, Math.min((h - FOTO_PIXEL) / 2, e.y));
+    stift.drawImage(e.bild, (FOTO_PIXEL - b) / 2 + e.x, (FOTO_PIXEL - h) / 2 + e.y, b, h);
+  }
+  zeichnen();
+
+  wahl.onchange = () => {
+    const datei = wahl.files[0];
+    if (!datei) return;
+    const bild = new Image();
+    const adresse = URL.createObjectURL(datei);
+    bild.onload = () => {
+      URL.revokeObjectURL(adresse);
+      Object.assign(e, { bild, zoom: 1, x: 0, y: 0 });
+      melden('Ziehen: verschieben · Mausrad/2 Finger: zoomen');
+      zeichnen();
+    };
+    bild.onerror = () => { URL.revokeObjectURL(adresse); melden('Dieses Bild geht leider nicht'); };
+    bild.src = adresse;
+    wahl.value = '';
+  };
+
+  const finger = new Map();
+  let weg = 0;
+  const zoomen = faktor => { e.zoom = Math.max(1, Math.min(6, e.zoom * faktor)); zeichnen(); };
+  const abstand = () => { const [p, q] = [...finger.values()]; return Math.hypot(p.x - q.x, p.y - q.y); };
+  flaecheFoto.onpointerdown = t => {
+    if (!finger.size) weg = 0;
+    finger.set(t.pointerId, { x: t.clientX, y: t.clientY });
+    try { flaecheFoto.setPointerCapture(t.pointerId); } catch (_) {}
+  };
+  flaecheFoto.onpointermove = t => {
+    const alt = finger.get(t.pointerId);
+    if (!alt) return;
+    const vorher = finger.size === 2 ? abstand() : 0;
+    const dx = t.clientX - alt.x, dy = t.clientY - alt.y;
+    finger.set(t.pointerId, { x: t.clientX, y: t.clientY });
+    weg += Math.hypot(dx, dy);
+    if (!e.bild) return;
+    if (finger.size === 2) { if (vorher) zoomen(abstand() / vorher); return; }
+    const mass = FOTO_PIXEL / flaecheFoto.getBoundingClientRect().width;
+    e.x += dx * mass;
+    e.y += dy * mass;
+    zeichnen();
+  };
+  flaecheFoto.onpointerup = flaecheFoto.onpointercancel = t => finger.delete(t.pointerId);
+  flaecheFoto.onclick = () => { if (weg < 8 && !e.speichert) wahl.click(); };
+  flaecheFoto.onkeydown = t => { if (t.key === 'Enter') wahl.click(); };
+  flaecheFoto.onwheel = t => { t.preventDefault(); if (e.bild) zoomen(t.deltaY < 0 ? 1.08 : 1 / 1.08); };
+  return flaecheFoto;
 }
 
 function neuseiteZeigen(teile) {
@@ -498,83 +591,19 @@ function neuseiteZeigen(teile) {
   });
 
   // Profilbild: antippen = wählen, ziehen = verschieben, Mausrad oder zwei Finger = zoomen
-  const flaecheFoto = element('canvas', 'foto');
-  flaecheFoto.width = flaecheFoto.height = FOTO_PIXEL;
-  lage(flaecheFoto, FOTO.x - FOTO.d / 2, FOTO.y - FOTO.d / 2, FOTO.d, FOTO.d);
-  flaecheFoto.tabIndex = 0;
-  flaecheFoto.setAttribute('role', 'button');
-  flaecheFoto.setAttribute('aria-label', 'Profilbild wählen');
-  const hinweis = element('div', 'fotohinweis');
+  const hinweis = document.createElement('div');
+  const flaecheFoto = fotoFeld(neuseite, FOTO, e, text => {
+    meldung.textContent = text;
+    if (e.bild) hinweis.hidden = true;
+  });
+  hinweis.className = 'fotohinweis';
+  neuseite.appendChild(hinweis);
   lage(hinweis, FOTO.x - 200, FOTO.y - 80, 400, 160);
   hinweis.textContent = 'Bild wählen';
   const ring = kopie(teile['neu_rahmen_' + farbe]);
   const ringHuelle = element('div', 'teil durchlassen');
   platzieren(ringHuelle, ring, ring.a[1]);
   ringHuelle.style.left = ring.a[0] / 10.8 + '%';
-
-  const wahl = element('input', '');
-  wahl.type = 'file';
-  wahl.accept = 'image/*';
-  wahl.hidden = true;
-
-  function zeichnen() {
-    const stift = flaecheFoto.getContext('2d');
-    stift.fillStyle = '#fff';
-    stift.fillRect(0, 0, FOTO_PIXEL, FOTO_PIXEL);
-    if (!e.bild) return;
-    const mass = FOTO_PIXEL / Math.min(e.bild.naturalWidth, e.bild.naturalHeight) * e.zoom;
-    const b = e.bild.naturalWidth * mass, h = e.bild.naturalHeight * mass;
-    // Der Kreis bleibt immer ganz gefüllt
-    e.x = Math.max(-(b - FOTO_PIXEL) / 2, Math.min((b - FOTO_PIXEL) / 2, e.x));
-    e.y = Math.max(-(h - FOTO_PIXEL) / 2, Math.min((h - FOTO_PIXEL) / 2, e.y));
-    stift.drawImage(e.bild, (FOTO_PIXEL - b) / 2 + e.x, (FOTO_PIXEL - h) / 2 + e.y, b, h);
-  }
-  zeichnen();
-
-  wahl.onchange = () => {
-    const datei = wahl.files[0];
-    if (!datei) return;
-    const bild = new Image();
-    const adresse = URL.createObjectURL(datei);
-    bild.onload = () => {
-      URL.revokeObjectURL(adresse);
-      Object.assign(e, { bild, zoom: 1, x: 0, y: 0 });
-      hinweis.hidden = true;
-      meldung.textContent = 'Ziehen: verschieben · Mausrad/2 Finger: zoomen';
-      zeichnen();
-    };
-    bild.onerror = () => { URL.revokeObjectURL(adresse); meldung.textContent = 'Dieses Bild geht leider nicht'; };
-    bild.src = adresse;
-    wahl.value = '';
-  };
-
-  const finger = new Map();
-  let weg = 0;
-  const zoomen = faktor => { e.zoom = Math.max(1, Math.min(6, e.zoom * faktor)); zeichnen(); };
-  const abstand = () => { const [p, q] = [...finger.values()]; return Math.hypot(p.x - q.x, p.y - q.y); };
-  flaecheFoto.onpointerdown = t => {
-    if (!finger.size) weg = 0;
-    finger.set(t.pointerId, { x: t.clientX, y: t.clientY });
-    try { flaecheFoto.setPointerCapture(t.pointerId); } catch (_) {}
-  };
-  flaecheFoto.onpointermove = t => {
-    const alt = finger.get(t.pointerId);
-    if (!alt) return;
-    const vorher = finger.size === 2 ? abstand() : 0;
-    const dx = t.clientX - alt.x, dy = t.clientY - alt.y;
-    finger.set(t.pointerId, { x: t.clientX, y: t.clientY });
-    weg += Math.hypot(dx, dy);
-    if (!e.bild) return;
-    if (finger.size === 2) { if (vorher) zoomen(abstand() / vorher); return; }
-    const mass = FOTO_PIXEL / flaecheFoto.getBoundingClientRect().width;
-    e.x += dx * mass;
-    e.y += dy * mass;
-    zeichnen();
-  };
-  flaecheFoto.onpointerup = flaecheFoto.onpointercancel = t => finger.delete(t.pointerId);
-  flaecheFoto.onclick = () => { if (weg < 8 && !e.speichert) wahl.click(); };
-  flaecheFoto.onkeydown = t => { if (t.key === 'Enter') wahl.click(); };
-  flaecheFoto.onwheel = t => { t.preventDefault(); if (e.bild) zoomen(t.deltaY < 0 ? 1.08 : 1 / 1.08); };
 
   const meldung = element('div', 'meldung');
   meldung.setAttribute('aria-live', 'polite');
@@ -681,9 +710,7 @@ function chatZeigen(charakter) {
   // Oben: derselbe Chatbalken wie in der Liste
   const kopf = element('div', 'chatkopf');
   lage(kopf, teile.chatbalken.a[0], 65, teile.chatbalken.a[2], teile.chatbalken.a[3]);
-  const balken = chatBalken(charakter);
-  anklickbar(balken, 'Profil von ' + charakter.name, () => { klick(); profilZeigen(charakter); });
-  kopf.appendChild(balken);
+  chatKopfSetzen(kopf, charakter);
 
   // Mitte: Chatverlauf (noch leer)
   grafik(teile.chatbereich);
@@ -767,13 +794,23 @@ function chatZeigen(charakter) {
   einpassen(feld);
 }
 
+function chatKopfSetzen(kopf, charakter) {
+  const balken = chatBalken(charakter);
+  anklickbar(balken, 'Profil von ' + charakter.name, () => { klick(); profilZeigen(charakter); });
+  kopf.replaceChildren(balken);
+}
+
 function chatSchliessen() {
   chatseite.hidden = true;
   chatseite.replaceChildren();
 }
 
-// ---------- Profil (Ansicht für Betrachter) ----------
-function profilZeigen(charakter) {
+// ---------- Profil (bearbeiten = false: Betrachter, true: Edit-Modus) ----------
+const bildAdresse = name => SUPABASE_URL + '/storage/v1/object/public/bilder/' + encodeURIComponent(name);
+const bildLoeschen = name =>
+  api('/storage/v1/object/bilder/' + encodeURIComponent(name), { method: 'DELETE' }, true).catch(f => console.warn(f));
+
+function profilZeigen(charakter, bearbeiten = false) {
   const teile = chatBilder, farbe = gewaehlterStift;
   profilseite.replaceChildren();
   const element = (art, klasse = '') => {
@@ -801,21 +838,41 @@ function profilZeigen(charakter) {
   if (charakter.bild) {
     const bild = element('img', 'profilbild');
     bild.alt = 'Profilbild von ' + charakter.name;
-    bild.src = SUPABASE_URL + '/storage/v1/object/public/bilder/' + encodeURIComponent(charakter.bild);
+    bild.src = bildAdresse(charakter.bild);
     lage(bild, PROFIL_BILD.x - PROFIL_BILD.d / 2, PROFIL_BILD.y - PROFIL_BILD.d / 2, PROFIL_BILD.d, PROFIL_BILD.d);
   }
+  const e = { bild: null, zoom: 1, x: 0, y: 0, speichert: false };
+  let meldung = null, foto = null;
+  if (bearbeiten) foto = fotoFeld(profilseite, PROFIL_BILD, e, text => { meldung.textContent = text; });
   const ring = teile[farbe === 'gast' ? 'profil_rahmen_gast' : 'neu_rahmen_' + farbe];
   const ringHuelle = element('div', 'teil durchlassen');
   platzieren(ringHuelle, kopie(ring), PROFIL_RAHMEN_OBEN);
   ringHuelle.style.left = ring.a[0] / 10.8 + '%';
 
   ['name', 'status', 'weltgeschichte'].forEach(n => grafik(teile[`profil_${n}_${farbe}`]));
-  const texte = PROFIL_TEXTE.map(([feld, titel, groesse, x, y, b, h]) => {
-    const kasten = element('div', 'profiltext');
-    kasten.setAttribute('aria-label', titel);
+  const felder = {};
+  const texte = PROFIL_TEXTE.map(([name, titel, groesse, x, y, b, h]) => {
+    const kasten = element('div', bearbeiten ? 'eingabeplatz profilfeld' : 'profiltext');
     lage(kasten, x, y, b, h);
-    kasten.appendChild(document.createElement('span')).textContent = charakter[feld] || '';
-    return [kasten, groesse];
+    if (!bearbeiten) {
+      kasten.setAttribute('aria-label', titel);
+      kasten.appendChild(document.createElement('span')).textContent = charakter[name] || '';
+      return [kasten, groesse];
+    }
+    const feld = felder[name] = kasten.appendChild(document.createElement('textarea'));
+    feld.rows = 1;
+    feld.maxLength = FELDER[name].max;
+    feld.value = charakter[name] || '';
+    feld.placeholder = titel;
+    feld.setAttribute('aria-label', titel);
+    kasten.onclick = () => feld.focus();
+    feld.onkeydown = t => { if (t.key === 'Enter') t.preventDefault(); };
+    feld.oninput = () => {
+      feld.value = feld.value.replace(/\n/g, ' ');
+      meldung.textContent = '';
+      einpassen(feld, groesse);
+    };
+    return [feld, groesse];
   });
 
   // Galerie, Freundebuch, Fragen+Antworten (Funktionen folgen später)
@@ -839,16 +896,136 @@ function profilZeigen(charakter) {
   platzieren(spiel, kopie(teile.wahl_spiel), ey);      // mittig
   spiel.onclick = klick;
 
-  const gast = farbe === 'gast';
-  const bearbeiten = rund(neuerKnopf('Profil bearbeiten', profilseite));
-  anOriginalstelle(bearbeiten, kopie(teile['profil_edit_' + (gast ? 'lila' : farbe)]));
-  bearbeiten.disabled = gast;                          // Gäste dürfen nicht bearbeiten
-  if (gast) bearbeiten.classList.add('ausgegraut', 'weiteres');
-  bearbeiten.onclick = klick;                          // der Edit-Modus folgt als Nächstes
+  if (!bearbeiten) {
+    const gast = farbe === 'gast';
+    const stift = rund(neuerKnopf('Profil bearbeiten', profilseite));
+    anOriginalstelle(stift, kopie(teile['profil_edit_' + (gast ? 'lila' : farbe)]));
+    stift.disabled = gast;                               // Gäste dürfen nicht bearbeiten
+    if (gast) stift.classList.add('ausgegraut', 'weiteres');
+    stift.onclick = () => { klick(); profilZeigen(charakter, true); };
+  } else {
+    // Im Edit-Modus: Zurück verwirft, in der Mitte Löschen, rechts Speichern
+    spiel.remove();
+    zurueck.setAttribute('aria-label', 'Abbrechen ohne Speichern');
+    zurueck.onclick = () => { klick(); profilZeigen(charakter); };
+
+    meldung = element('div', 'meldung');
+    meldung.setAttribute('aria-live', 'polite');
+    Object.assign(meldung.style, { left: '8%', width: '84%', top: '.2%', fontSize: '3.2cqw', padding: '.5cqw 0' });  // oben im farbigen Rand
+
+    const loeschen = rund(neuerKnopf('Charakter löschen', profilseite));
+    anOriginalstelle(loeschen, kopie(teile.edit_loeschen));
+    const speichern = rund(neuerKnopf('Speichern', profilseite));
+    anOriginalstelle(speichern, kopie(teile['neu_speichern_' + farbe]));
+
+    const sperren = an => {
+      e.speichert = an;
+      zurueck.disabled = loeschen.disabled = speichern.disabled = an;
+      Object.values(felder).forEach(f => f.readOnly = an);
+    };
+    speichern.onclick = () => { if (!e.speichert) profilSpeichern(charakter, felder, e, foto, meldung, sperren); };
+    loeschen.onclick = () => {
+      if (e.speichert) return;
+      klick();
+      loeschFenster(charakter, teile, meldung, sperren);
+    };
+  }
 
   chatseite.hidden = true;
   profilseite.hidden = false;
-  texte.forEach(([kasten, groesse]) => textEinpassen(kasten, groesse));
+  texte.forEach(([ding, groesse]) => bearbeiten ? einpassen(ding, groesse) : textEinpassen(ding, groesse));
+}
+
+// Speichert nur, was geändert wurde
+async function profilSpeichern(charakter, felder, e, foto, meldung, sperren) {
+  const neu = {};
+  Object.entries(felder).forEach(([name, feld]) => {
+    const wert = feld.value.trim();
+    if (wert !== (charakter[name] || '')) neu[name] = wert;
+  });
+  if (!felder.name.value.trim()) {
+    klangFalsch();
+    meldung.textContent = 'Bitte gib einen Namen ein';
+    return;
+  }
+  klick();
+  if (!Object.keys(neu).length && !e.bild) return profilZeigen(charakter);
+  sperren(true);
+  meldung.textContent = 'Speichert …';
+  let datei = null;
+  try {
+    if (e.bild) {
+      const inhalt = await new Promise(f => foto.toBlob(f, 'image/jpeg', 0.85));
+      const name = Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.jpg';
+      await api('/storage/v1/object/bilder/' + name,
+        { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: inhalt }, true);
+      datei = neu.bild = name;
+    }
+    const antwort = await api('/rest/v1/charaktere?id=eq.' + encodeURIComponent(charakter.id),
+      { method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+        body: JSON.stringify(neu) }, true);
+    if (!(await antwort.json()).length) throw new Error('nichts geändert');
+  } catch (fehler) {
+    console.warn('Speichern fehlgeschlagen:', fehler);
+    if (datei) bildLoeschen(datei);
+    klangFalsch();
+    meldung.textContent = 'Speichern hat nicht geklappt';
+    sperren(false);
+    return;
+  }
+  if (datei && charakter.bild) bildLoeschen(charakter.bild);     // altes Bild aufräumen
+  Object.assign(charakter, neu);
+  if (!meldung.isConnected) return;
+  klangRichtig();
+  chatKopfSetzen(chatseite.querySelector('.chatkopf'), charakter);
+  chatsLaden();
+  profilZeigen(charakter);
+}
+
+// "Soll der Charakter gelöscht werden?"
+function loeschFenster(charakter, teile, meldung, sperren) {
+  const fenster = profilseite.appendChild(document.createElement('div'));
+  fenster.className = 'seite';
+  fenster.setAttribute('role', 'alertdialog');
+  fenster.setAttribute('aria-label', 'Soll der Charakter gelöscht werden?');
+  const dahinter = [...profilseite.children].filter(k => k !== fenster);
+  dahinter.forEach(k => k.inert = true);             // nichts dahinter ist bedienbar
+  const kopie = teil => ({ img: teil.img.cloneNode(), a: teil.a });
+
+  const bild = fenster.appendChild(document.createElement('div'));
+  bild.className = 'teil';
+  anOriginalstelle(bild, kopie(teile.edit_fenster));
+  const ja = neuerKnopf('Ja, löschen', fenster);
+  anOriginalstelle(ja, kopie(teile.edit_ja));
+  const nein = neuerKnopf('Nein, behalten', fenster);
+  anOriginalstelle(nein, kopie(teile.edit_nein));
+  nein.focus();
+
+  const schliessen = () => { fenster.remove(); dahinter.forEach(k => k.inert = false); };
+  nein.onclick = () => { klick(); schliessen(); };
+  ja.onclick = async () => {
+    schliessen();
+    sperren(true);
+    meldung.textContent = 'Löscht …';
+    try {
+      const antwort = await api('/rest/v1/charaktere?id=eq.' + encodeURIComponent(charakter.id),
+        { method: 'DELETE', headers: { Prefer: 'return=representation' } }, true);
+      if (!(await antwort.json()).length) throw new Error('nichts gelöscht');
+    } catch (fehler) {
+      console.warn('Löschen fehlgeschlagen:', fehler);
+      klangFalsch();
+      meldung.textContent = 'Löschen hat nicht geklappt';
+      sperren(false);
+      return;
+    }
+    if (charakter.bild) bildLoeschen(charakter.bild);
+    if (!meldung.isConnected) return;
+    klangDrama();
+    profilSchliessen();
+    chatSchliessen();
+    hauptseite.hidden = false;
+    chatsLaden();
+  };
 }
 
 // Verkleinert die Schrift, bis der Text in den Kasten passt (sonst kann man darin scrollen)
