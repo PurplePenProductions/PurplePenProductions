@@ -81,6 +81,19 @@
   .profilfeld textarea { text-align:center; }
   .profilfeld textarea::placeholder { color:#999; }
 
+  /* Galerie */
+  .galerieliste { position:absolute; overflow-y:auto; scrollbar-width:none;
+                  -webkit-mask-image:linear-gradient(#000 87%, transparent); mask-image:linear-gradient(#000 87%, transparent); }
+  .galerieraster { display:grid; grid-template-columns:repeat(3, 25cqw); gap:3.15cqw 3.43cqw; padding:1.4cqw 0 20cqw; }
+  .galerieraster button { position:relative; width:25cqw; }
+  .galerieraster .motiv { left:4%; top:4%; width:92%; height:92%; object-fit:cover; }
+  .galerieraster .rahmen { inset:0; width:100%; height:100%; overflow:hidden; }
+  .galerieraster .gewaehlt::after { content:''; position:absolute; inset:4%; background:rgba(255,0,0,.25);
+                                     box-shadow:inset 0 0 0 1cqw #f00; }
+  .galerieraster + .hinweis { margin-top:-12cqw; }
+  .vollbild { background:#000; }
+  .vollbild > img { position:absolute; left:0; top:0; width:100%; height:84%; object-fit:contain; }
+
   .richtig { animation:gruen .4s ease-in-out 3; }
   @keyframes gruen { 0%,100% { background:transparent } 50% { background:#3fd05a } }
   button { position:absolute; padding:0; border:0; background:none; overflow:hidden;
@@ -114,6 +127,7 @@
   <section id="neuseite" class="seite" hidden></section>
   <section id="chatseite" class="seite" hidden></section>
   <section id="profilseite" class="seite" hidden></section>
+  <section id="galerieseite" class="seite" hidden></section>
 </main>
 
 <script>
@@ -214,6 +228,12 @@ const BILDER = {
   edit_fenster: { datei:'bilder/edit_fenster.png', ausschnitt:[66, 670, 957, 956] },
   edit_ja: { datei:'bilder/edit_ja.png', ausschnitt:[99, 866, 458, 91] },
   edit_nein: { datei:'bilder/edit_nein.png', ausschnitt:[549, 866, 440, 92] },
+  galerie_rahmen_gast: { datei:'bilder/galerie_rahmen_gast.png', ausschnitt:[101, 302, 270, 257] },
+  galerie_rahmen_lila: { datei:'bilder/galerie_rahmen_lila.png', ausschnitt:[101, 302, 270, 257] },
+  galerie_rahmen_tuerkis: { datei:'bilder/galerie_rahmen_tuerkis.png', ausschnitt:[101, 302, 270, 257] },
+  galerie_titel_gast: { datei:'bilder/galerie_titel_gast.png', ausschnitt:[99, 94, 890, 175] },
+  galerie_titel_lila: { datei:'bilder/galerie_titel_lila.png', ausschnitt:[99, 94, 890, 175] },
+  galerie_titel_tuerkis: { datei:'bilder/galerie_titel_tuerkis.png', ausschnitt:[99, 94, 890, 175] },
   chatbalken: { datei:'bilder/chatbalken.png', ausschnitt:[66,262,962,183] },
   pw_bar:     { datei:'bilder/passwort_bar.png',           ausschnitt:[108,1359,868,236] },
   pw_tuerkis: { datei:'bilder/passwort_stift_tuerkis.png', ausschnitt:[382,101,308,1099] },
@@ -229,6 +249,7 @@ const wahlseite = document.getElementById('wahlseite');
 const neuseite = document.getElementById('neuseite');
 const chatseite = document.getElementById('chatseite');
 const profilseite = document.getElementById('profilseite');
+const galerieseite = document.getElementById('galerieseite');
 
 // Sucht in einem Bild den Bereich, der nicht durchsichtig ist
 function ausschnittFinden(img, reserve) {
@@ -631,7 +652,7 @@ function neuseiteZeigen(teile) {
       meldung.textContent = 'Bitte gib einen Namen ein';
       return;
     }
-    klick();
+    klangRichtig();
     e.speichert = true;
     zurueck.disabled = speichern.disabled = true;
     meldung.textContent = 'Speichert …';
@@ -648,7 +669,6 @@ function neuseiteZeigen(teile) {
         { method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ ...werte, bild: datei }) }, true);
       if (entwurf !== e) return;
-      klangRichtig();
       zurHauptseite();
       chatsLaden();
     } catch (fehler) {
@@ -880,7 +900,9 @@ function profilZeigen(charakter, bearbeiten = false) {
     .forEach(([name, text]) => {
       const k = neuerKnopf(text, profilseite);
       anOriginalstelle(k, kopie(teile[`profil_${name}_${farbe}`]));
-      k.onclick = klick;
+      k.onclick = name === 'galerie' && !bearbeiten
+        ? () => { klick(); galerieZeigen(charakter); }
+        : klick;
     });
 
   // Unten: Zurück (zum Chat), Spiel, Bearbeiten
@@ -948,7 +970,7 @@ async function profilSpeichern(charakter, felder, e, foto, meldung, sperren) {
     meldung.textContent = 'Bitte gib einen Namen ein';
     return;
   }
-  klick();
+  klangRichtig();
   if (!Object.keys(neu).length && !e.bild) return profilZeigen(charakter);
   sperren(true);
   meldung.textContent = 'Speichert …';
@@ -976,7 +998,6 @@ async function profilSpeichern(charakter, felder, e, foto, meldung, sperren) {
   if (datei && charakter.bild) bildLoeschen(charakter.bild);     // altes Bild aufräumen
   Object.assign(charakter, neu);
   if (!meldung.isConnected) return;
-  klangRichtig();
   chatKopfSetzen(chatseite.querySelector('.chatkopf'), charakter);
   chatsLaden();
   profilZeigen(charakter);
@@ -1007,6 +1028,7 @@ function loeschFenster(charakter, teile, meldung, sperren) {
     schliessen();
     sperren(true);
     meldung.textContent = 'Löscht …';
+    const galeriebilder = await galerieLaden(charakter).catch(() => []);
     try {
       const antwort = await api('/rest/v1/charaktere?id=eq.' + encodeURIComponent(charakter.id),
         { method: 'DELETE', headers: { Prefer: 'return=representation' } }, true);
@@ -1019,6 +1041,7 @@ function loeschFenster(charakter, teile, meldung, sperren) {
       return;
     }
     if (charakter.bild) bildLoeschen(charakter.bild);
+    galeriebilder.forEach(b => bildLoeschen(b.bild));
     if (!meldung.isConnected) return;
     klangDrama();
     profilSchliessen();
@@ -1042,6 +1065,279 @@ function profilSchliessen() {
   profilseite.replaceChildren();
 }
 
+// ---------- Galerie ----------
+const GALERIE_MAX_PIXEL = 1600;      // längste Seite eines gespeicherten Bildes
+let galerie = null;                  // Zustand der gerade offenen Galerie
+
+async function galerieLaden(charakter) {
+  const antwort = await api('/rest/v1/galerie?select=*&order=erstellt_am.asc,id.asc&charakter_id=eq.'
+    + encodeURIComponent(charakter.id));
+  return antwort.json();
+}
+
+// Verkleinert große Fotos vor dem Hochladen
+function verkleinern(datei) {
+  return new Promise((fertig, fehler) => {
+    const bild = new Image();
+    const adresse = URL.createObjectURL(datei);
+    bild.onload = () => {
+      URL.revokeObjectURL(adresse);
+      const mass = Math.min(1, GALERIE_MAX_PIXEL / Math.max(bild.naturalWidth, bild.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(bild.naturalWidth * mass);
+      c.height = Math.round(bild.naturalHeight * mass);
+      const stift = c.getContext('2d');
+      stift.fillStyle = '#fff';
+      stift.fillRect(0, 0, c.width, c.height);
+      stift.drawImage(bild, 0, 0, c.width, c.height);
+      c.toBlob(inhalt => inhalt ? fertig(inhalt) : fehler(new Error('Bild')), 'image/jpeg', 0.85);
+    };
+    bild.onerror = () => { URL.revokeObjectURL(adresse); fehler(new Error('Bild')); };
+    bild.src = adresse;
+  });
+}
+
+function galerieZeigen(charakter, bearbeiten = false) {
+  galerieSchliessen();
+  const teile = chatBilder, farbe = gewaehlterStift;
+  const g = galerie = { bilder: null, neu: [], gewaehlt: null, speichert: false };
+  const element = (art, klasse = '', eltern = galerieseite) => {
+    const k = document.createElement(art);
+    k.className = klasse;
+    eltern.appendChild(k);
+    return k;
+  };
+  const kopie = teil => ({ img: teil.img.cloneNode(), a: teil.a });
+  const rund = knopf => { knopf.style.borderRadius = '50%'; return knopf; };
+
+  const grund = element('img', 'hintergrund');
+  grund.src = `bilder/main_hintergrund_${farbe}.png`;
+  grund.alt = '';
+  const flaeche = element('div', 'teil');
+  platzieren(flaeche, kopie(teile.chatbereich), 66);
+  flaeche.style.height = 1783 / 19.2 + '%';
+  flaeche.firstChild.style.height = 1920 / teile.chatbereich.a[3] * 100 + '%';
+  anOriginalstelle(element('div', 'teil'), kopie(teile['galerie_titel_' + farbe]));
+
+  // Bilder (scrollbar, unten ausgeblendet)
+  const liste = element('div', 'galerieliste');
+  Object.assign(liste.style, { left: 102 / 10.8 + '%', top: 330 / 19.2 + '%',
+    width: 884 / 10.8 + '%', height: 1300 / 19.2 + '%' });
+  const raster = element('div', 'galerieraster', liste);
+  const hinweis = element('p', 'hinweis', liste);
+  hinweis.textContent = 'Lädt …';
+
+  const meldung = element('div', 'meldung');
+  meldung.setAttribute('aria-live', 'polite');
+  Object.assign(meldung.style, { left: '8%', width: '84%', top: '.2%', fontSize: '3.2cqw', padding: '.5cqw 0' });
+
+  // Unten
+  const [ex, ey, eb] = teile.profil_edit_lila.a;
+  const zurueck = rund(neuerKnopf(bearbeiten ? 'Abbrechen ohne Speichern' : 'Zurück zum Profil', galerieseite));
+  platzieren(zurueck, kopie(teile.zurueck), ey);
+  zurueck.style.left = (1080 - ex - eb) / 10.8 + '%';
+  zurueck.onclick = () => {
+    klick();
+    if (bearbeiten) return galerieZeigen(charakter);
+    galerieSchliessen();
+    profilseite.hidden = false;
+  };
+
+  let mitte = null, rechts;
+  const [plus, loeschen] = bearbeiten ? [teile.wahl_neu, teile.edit_loeschen] : [];
+  const mitteSetzen = () => {
+    const weg = g.gewaehlt !== null;
+    platzieren(mitte, kopie(weg ? loeschen : plus), ey);
+    mitte.setAttribute('aria-label', weg ? 'Ausgewähltes Bild löschen' : 'Neues Bild hinzufügen');
+  };
+  const sperren = an => {
+    g.speichert = an;
+    [zurueck, mitte, rechts].forEach(k => k.disabled = an);
+  };
+
+  // Ein Feld: Bild im Rahmen
+  function kachel(eintrag, adresse, nummer) {
+    const k = document.createElement('button');
+    k.type = 'button';
+    k.setAttribute('aria-label', 'Bild ' + nummer);
+    const rahmen = teile['galerie_rahmen_' + farbe];
+    const [x, y, b, h] = rahmen.a;
+    k.style.aspectRatio = b + '/' + h;
+    const motiv = element('img', 'motiv', k);
+    motiv.alt = '';
+    motiv.loading = 'lazy';
+    motiv.src = adresse;
+    const huelle = element('span', 'rahmen', k);
+    const bild = huelle.appendChild(rahmen.img.cloneNode());
+    bild.alt = '';
+    Object.assign(bild.style, { width: 1080 / b * 100 + '%', left: -x / b * 100 + '%', top: -y / h * 100 + '%' });
+    k.onclick = () => {
+      if (g.speichert) return;
+      klick();
+      if (!bearbeiten) return vollbildZeigen(adresse, teile);
+      g.gewaehlt = g.gewaehlt === eintrag ? null : eintrag;     // erneut antippen hebt die Wahl auf
+      zeichnen();
+    };
+    if (bearbeiten) k.setAttribute('aria-pressed', g.gewaehlt === eintrag);
+    if (g.gewaehlt === eintrag && bearbeiten) k.classList.add('gewaehlt');
+    return k;
+  }
+
+  function zeichnen() {
+    const alle = [...g.bilder.map(e => [e, bildAdresse(e.bild)]), ...g.neu.map(e => [e, e.adresse])];
+    raster.replaceChildren(...alle.map(([e, adresse], i) => kachel(e, adresse, i + 1)));
+    hinweis.textContent = alle.length ? '' : 'Noch keine Bilder';
+    hinweis.hidden = !!alle.length;
+    if (mitte) mitteSetzen();
+  }
+
+  // Lädt die neu gewählten Bilder hoch; Gelungenes wandert in die gespeicherte Liste
+  async function neueSpeichern() {
+    while (g.neu.length) {
+      const eintrag = g.neu[0];
+      const datei = Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.jpg';
+      await api('/storage/v1/object/bilder/' + datei,
+        { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: eintrag.inhalt }, true);
+      let zeile;
+      try {
+        const antwort = await api('/rest/v1/galerie',
+          { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+            body: JSON.stringify({ charakter_id: charakter.id, bild: datei }) }, true);
+        [zeile] = await antwort.json();
+      } catch (fehler) { bildLoeschen(datei); throw fehler; }
+      g.neu.shift();
+      URL.revokeObjectURL(eintrag.adresse);
+      g.bilder.push(zeile);
+    }
+  }
+
+  async function ausfuehren(text, fehlertext, aufgabe) {
+    sperren(true);
+    meldung.textContent = text;
+    try {
+      await aufgabe();
+    } catch (fehler) {
+      console.warn(fehlertext, fehler);
+      if (galerie !== g) return;
+      klangFalsch();
+      meldung.textContent = fehlertext;
+      sperren(false);
+      zeichnen();
+      return;
+    }
+    if (galerie === g) galerieZeigen(charakter);     // zurück in den Ansichtsmodus
+  }
+
+  if (!bearbeiten) {
+    const gast = farbe === 'gast';
+    rechts = rund(neuerKnopf('Galerie bearbeiten', galerieseite));
+    anOriginalstelle(rechts, kopie(teile['profil_edit_' + (gast ? 'lila' : farbe)]));
+    rechts.disabled = gast;
+    if (gast) rechts.classList.add('ausgegraut', 'weiteres');
+    rechts.onclick = () => { klick(); galerieZeigen(charakter, true); };
+  } else {
+    mitte = rund(neuerKnopf('Neues Bild hinzufügen', galerieseite));
+    rechts = rund(neuerKnopf('Speichern', galerieseite));
+    anOriginalstelle(rechts, kopie(teile['neu_speichern_' + farbe]));
+    mitteSetzen();
+
+    const wahl = element('input');
+    wahl.type = 'file';
+    wahl.accept = 'image/*';
+    wahl.multiple = true;
+    wahl.hidden = true;
+    wahl.onchange = async () => {
+      const dateien = [...wahl.files];
+      wahl.value = '';
+      if (!dateien.length) return;
+      sperren(true);
+      meldung.textContent = 'Bild wird vorbereitet …';
+      let kaputt = false;
+      for (const datei of dateien) {
+        try {
+          const inhalt = await verkleinern(datei);
+          if (galerie !== g) return;
+          g.neu.push({ inhalt, adresse: URL.createObjectURL(inhalt) });
+        } catch (_) { kaputt = true; }
+      }
+      if (galerie !== g) return;
+      sperren(false);
+      meldung.textContent = kaputt ? 'Ein Bild geht leider nicht' : 'Noch nicht gespeichert';
+      zeichnen();
+      liste.scrollTop = liste.scrollHeight;          // die neuen Bilder stehen unten
+    };
+
+    mitte.onclick = () => {
+      if (g.speichert) return;
+      klick();
+      const weg = g.gewaehlt;
+      if (weg === null) return wahl.click();
+      ausfuehren('Löscht …', 'Löschen hat nicht geklappt', async () => {
+        if (weg.id) {
+          const antwort = await api('/rest/v1/galerie?id=eq.' + encodeURIComponent(weg.id),
+            { method: 'DELETE', headers: { Prefer: 'return=representation' } }, true);
+          if (!(await antwort.json()).length) throw new Error('nichts gelöscht');
+          bildLoeschen(weg.bild);
+          g.bilder = g.bilder.filter(e => e !== weg);
+        } else {
+          URL.revokeObjectURL(weg.adresse);
+          g.neu = g.neu.filter(e => e !== weg);
+        }
+        g.gewaehlt = null;
+        await neueSpeichern();           // neu hinzugefügte Bilder gehen dabei nicht verloren
+      });
+    };
+    rechts.onclick = () => {
+      if (g.speichert) return;
+      klangRichtig();
+      ausfuehren('Speichert …', 'Speichern hat nicht geklappt', neueSpeichern);
+    };
+    sperren(true);                       // erst bedienbar, wenn die Bilder geladen sind
+    zurueck.disabled = false;
+  }
+
+  profilseite.hidden = true;
+  galerieseite.hidden = false;
+
+  galerieLaden(charakter).then(bilder => {
+    if (galerie !== g) return;
+    g.bilder = bilder;
+    if (bearbeiten) sperren(false);
+    zeichnen();
+  }).catch(fehler => {
+    console.warn(fehler);
+    if (galerie !== g) return;
+    hinweis.textContent = /PGRST205|42P01/.test(fehler.message)
+      ? 'Die Galerie ist in Supabase noch nicht eingerichtet' : 'Keine Verbindung';
+  });
+}
+
+function vollbildZeigen(adresse, teile) {
+  const fenster = galerieseite.appendChild(document.createElement('div'));
+  fenster.className = 'seite vollbild';
+  fenster.setAttribute('role', 'dialog');
+  fenster.setAttribute('aria-label', 'Bild im Vollbild');
+  const dahinter = [...galerieseite.children].filter(k => k !== fenster);
+  dahinter.forEach(k => k.inert = true);
+  const bild = fenster.appendChild(document.createElement('img'));
+  bild.alt = '';
+  bild.src = adresse;
+  const [ex, ey, eb] = teile.profil_edit_lila.a;
+  const zurueck = neuerKnopf('Zurück zur Galerie', fenster);
+  platzieren(zurueck, { img: teile.zurueck.img.cloneNode(), a: teile.zurueck.a }, ey);
+  zurueck.style.left = (1080 - ex - eb) / 10.8 + '%';
+  zurueck.style.borderRadius = '50%';
+  zurueck.onclick = () => { klick(); fenster.remove(); dahinter.forEach(k => k.inert = false); };
+  zurueck.focus();
+}
+
+function galerieSchliessen() {
+  if (galerie) galerie.neu.forEach(e => URL.revokeObjectURL(e.adresse));
+  galerie = null;
+  galerieseite.hidden = true;
+  galerieseite.replaceChildren();
+}
+
 // ---------- Passwortseite ----------
 let gewaehlterStift = null;
 let wechselt = false;                        // verhindert Doppelklicks beim Umblättern
@@ -1054,6 +1350,7 @@ function zurStartseite() {
   neuseite.replaceChildren();
   chatSchliessen();
   profilSchliessen();
+  galerieSchliessen();
   entwurf = null;
   document.body.style.background = '';
   const suchfeld = document.getElementById('suchfeld');
