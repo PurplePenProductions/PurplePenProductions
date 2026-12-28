@@ -66,7 +66,20 @@
   /* Chat */
   .chatbalken-klick { cursor:pointer; }
   .chatkopf { position:absolute; }
-  #chatverlauf { position:absolute; overflow-y:auto; }
+  #chatverlauf { position:absolute; overflow-y:auto; overflow-x:hidden; scrollbar-width:none; }
+  .nachrichten { display:flex; flex-direction:column; justify-content:flex-end; gap:4.4cqw; min-height:100%;
+                 padding:2cqw 0; box-sizing:border-box; }
+  .nachricht { flex:none; display:flex; flex-direction:column; justify-content:center; box-sizing:border-box;
+               width:66%; min-height:18.6cqw; border-style:solid; color:#000; font:4.5cqw/1.25 var(--schrift);
+               text-align:center; overflow-wrap:anywhere; }
+  /* Ränder wie in der Grafik: oben mit der Sprechblasen-Spitze, sie wird nicht verzerrt */
+  .nachricht.frage   { align-self:flex-end;   border-width:5.56cqw 4.63cqw 1.3cqw 1.3cqw; padding:0 1cqw 4.26cqw 4.33cqw; }
+  .nachricht.antwort { align-self:flex-start; border-width:5.56cqw 1.3cqw 1.3cqw 4.63cqw; padding:0 4.33cqw 4.26cqw 1cqw; }
+  .tippt { flex:none; position:relative; align-self:flex-start; margin-left:2.17%; overflow:hidden;
+           animation:tippt .9s ease-in-out infinite; }
+  .tippt img { position:absolute; max-width:none; }
+  @keyframes tippt { 0%,100% { transform:translateX(0) } 25% { transform:translateX(-1cqw) }
+                     75% { transform:translateX(1cqw) } }
   .vorschlagsliste { position:absolute; overflow-y:auto; }
   .vorschlagsliste button { position:static; display:block; width:100%; padding:2.6cqw 2cqw; overflow:visible;
                             border-bottom:1px solid #ddd; text-align:left; color:#000; font:4.5cqw var(--schrift); }
@@ -285,6 +298,15 @@ const BILDER = {
   fragen_titel_tuerkis: { datei:'bilder/fragen_titel_tuerkis.png', ausschnitt:[99, 94, 890, 175] },
   fragen_paar_lila: { datei:'bilder/fragen_paar_lila.png', ausschnitt:[99, 866, 890, 92] },
   fragen_paar_tuerkis: { datei:'bilder/fragen_paar_tuerkis.png', ausschnitt:[99, 866, 890, 92] },
+  nachricht_frage_gast: { datei:'bilder/nachricht_frage_gast.png', ausschnitt:[393, 1315, 607, 201] },
+  nachricht_frage_lila: { datei:'bilder/nachricht_frage_lila.png', ausschnitt:[393, 1315, 607, 201] },
+  nachricht_frage_tuerkis: { datei:'bilder/nachricht_frage_tuerkis.png', ausschnitt:[393, 1315, 607, 201] },
+  nachricht_antwort_gast: { datei:'bilder/nachricht_antwort_gast.png', ausschnitt:[80, 1410, 607, 201] },
+  nachricht_antwort_lila: { datei:'bilder/nachricht_antwort_lila.png', ausschnitt:[80, 1410, 607, 201] },
+  nachricht_antwort_tuerkis: { datei:'bilder/nachricht_antwort_tuerkis.png', ausschnitt:[80, 1410, 607, 201] },
+  nachricht_tippt_gast: { datei:'bilder/nachricht_tippt_gast.png', ausschnitt:[100, 1545, 161, 72] },
+  nachricht_tippt_lila: { datei:'bilder/nachricht_tippt_lila.png', ausschnitt:[100, 1545, 161, 72] },
+  nachricht_tippt_tuerkis: { datei:'bilder/nachricht_tippt_tuerkis.png', ausschnitt:[100, 1545, 161, 72] },
   chatbalken: { datei:'bilder/chatbalken.png', ausschnitt:[66,262,962,183] },
   pw_bar:     { datei:'bilder/passwort_bar.png',           ausschnitt:[108,1359,868,236] },
   pw_tuerkis: { datei:'bilder/passwort_stift_tuerkis.png', ausschnitt:[382,101,308,1099] },
@@ -373,6 +395,7 @@ function ton(form, von, bis, start, dauer, lautstaerke) {
   } catch (e) {}
 }
 const klick         = () => ton('square', 1800, 300, 0, 0.05, 0.25);
+const klangPling    = () => { ton('triangle', 1568, 1568, 0, 0.12, 0.3); ton('sine', 2349, 2349, 0.07, 0.6, 0.25); };
 const klangRichtig  = () => { ton('sine', 660, 660, 0, 0.18, 0.3); ton('sine', 990, 990, 0.14, 0.4, 0.3); };
 const klangDrama    = () => {          // "dam – dam – DAAAAM" mit Grollen
   [[0, 0.22, 147], [0.3, 0.22, 139], [0.6, 1.5, 98]].forEach(([start, dauer, hoehe]) => {
@@ -757,8 +780,28 @@ async function fragenLaden(charakter) {
   return antwort.json();
 }
 
+const TIPPZEIT_SEKUNDEN = [2, 8];    // kürzeste und längste Zeit, die der Charakter "tippt"
+let chatUhr = null;                  // wartet auf die nächste Antwort
+
+// Sprechblase aus der passenden Grafik; wird mit dem Text nach unten länger
+const blasenRahmen = {};
+function blasenBild(teil, name, rand) {
+  if (!(name in blasenRahmen)) {
+    try {
+      const [x, y, b, h] = teil.a;
+      const c = document.createElement('canvas');
+      c.width = b;
+      c.height = h;
+      c.getContext('2d').drawImage(teil.img, x, y, b, h, 0, 0, b, h);
+      blasenRahmen[name] = `url(${c.toDataURL()}) ${rand} stretch`;
+    } catch (e) { blasenRahmen[name] = ''; }     // dann bleibt ein einfacher farbiger Rand
+  }
+  return blasenRahmen[name];
+}
+
 function chatZeigen(charakter) {
   const teile = chatBilder, farbe = gewaehlterStift;
+  clearTimeout(chatUhr);
   chatseite.replaceChildren();
   const element = (art, klasse = '', eltern = chatseite) => {
     const k = document.createElement(art);
@@ -784,11 +827,13 @@ function chatZeigen(charakter) {
   lage(kopf, teile.chatbalken.a[0], 65, teile.chatbalken.a[2], teile.chatbalken.a[3]);
   chatKopfSetzen(kopf, charakter);
 
-  // Mitte: Chatverlauf (noch leer)
+  // Mitte: Chatverlauf (bleibt nur, bis man zur Hauptseite zurückgeht; gespeichert wird nichts)
   grafik(teile.chatbereich);
   const verlauf = element('div');
   verlauf.id = 'chatverlauf';
-  lage(verlauf, 75, 275, 935, 1380);
+  lage(verlauf, 80, 275, 920, 1355);
+  verlauf.setAttribute('role', 'log');
+  const nachrichten = element('div', 'nachrichten', verlauf);
 
   // Vorschlagsfeld (erscheint beim Antippen des Nachrichten-Felds)
   const vorschlaege = element('div');
@@ -837,7 +882,58 @@ function chatZeigen(charakter) {
     einpassen(feld);
     vorschlaegeZeigen();
   };
-  const senden = () => klick();            // das Abschicken folgt später
+  const nachUnten = () => verlauf.scrollTo({ top: verlauf.scrollHeight, behavior: 'smooth' });
+  const tippt = document.createElement('div');
+  tippt.className = 'tippt';
+  tippt.setAttribute('aria-label', charakter.name + ' tippt');
+  {
+    const teil = teile['nachricht_tippt_' + farbe], [x, y, br] = teil.a;
+    Object.assign(tippt.style, { width: br / 10.8 + 'cqw', aspectRatio: br + '/' + teil.a[3] });
+    const bild = tippt.appendChild(teil.img.cloneNode());
+    bild.alt = '';
+    Object.assign(bild.style, { width: 1080 / br * 100 + '%', left: -x / br * 100 + '%', top: -y / teil.a[3] * 100 + '%' });
+  }
+
+  function blase(art, text) {
+    const k = document.createElement('div');
+    k.className = 'nachricht ' + art;
+    k.textContent = text;
+    k.style.borderColor = { lila: '#c449d7', tuerkis: '#2aa1a7', gast: '#e1a61e' }[farbe];
+    k.style.borderImage = blasenBild(teile[`nachricht_${art}_${farbe}`], art + farbe,
+      art === 'frage' ? '60 50 14 14' : '60 14 14 50');
+    return k;
+  }
+
+  // Antworten kommen der Reihe nach, auch wenn man schnell mehrere Fragen schickt
+  const offen = [];
+  function antworten() {
+    const [min, max] = TIPPZEIT_SEKUNDEN;
+    chatUhr = setTimeout(() => {
+      tippt.remove();
+      nachrichten.appendChild(blase('antwort', offen.shift()));
+      klangPling();
+      if (offen.length) { nachrichten.appendChild(tippt); antworten(); }
+      nachUnten();
+    }, (min + Math.random() * (max - min)) * 1000);
+  }
+
+  function senden() {
+    klick();
+    const text = feld.value.trim();
+    if (!text) return;
+    const paar = (charakter.fragen || []).find(f => f.frage.trim().toLowerCase() === text.toLowerCase());
+    if (!paar) return vorschlaegeZeigen();       // nur eingetragene Fragen haben eine Antwort
+    feld.value = '';
+    einpassen(feld);
+    feld.blur();
+    vorschlaege.hidden = true;
+    const frage = blase('frage', paar.frage);
+    if (offen.length) nachrichten.insertBefore(frage, tippt);
+    else nachrichten.append(frage, tippt);
+    offen.push(paar.antwort);
+    if (offen.length === 1) antworten();
+    nachUnten();
+  }
   feld.onkeydown = t => {
     if (t.key === 'Enter') { t.preventDefault(); senden(); }
     if (t.key === 'Escape') vorschlaege.hidden = true;
@@ -878,6 +974,7 @@ function chatKopfSetzen(kopf, charakter) {
 }
 
 function chatSchliessen() {
+  clearTimeout(chatUhr);
   chatseite.hidden = true;
   chatseite.replaceChildren();
 }
@@ -968,7 +1065,13 @@ function profilZeigen(charakter, bearbeiten = false) {
   const zurueck = rund(neuerKnopf('Zurück zum Chat', profilseite));
   platzieren(zurueck, kopie(teile.zurueck), ey);
   zurueck.style.left = (1080 - ex - eb) / 10.8 + '%';
-  zurueck.onclick = () => { klick(); profilSchliessen(); chatseite.hidden = false; };
+  zurueck.onclick = () => {
+    klick();
+    profilSchliessen();
+    chatseite.hidden = false;
+    const verlauf = document.getElementById('chatverlauf');
+    verlauf.scrollTop = verlauf.scrollHeight;
+  };
 
   const spiel = rund(neuerKnopf('Spiel', profilseite));
   platzieren(spiel, kopie(teile.wahl_spiel), ey);      // mittig
