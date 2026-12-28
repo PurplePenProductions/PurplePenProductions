@@ -115,6 +115,20 @@
   input.buchlink { border:0; padding:0; background:transparent; outline:none; color:#000; }
   input.buchlink::placeholder { color:#999; }
 
+  /* Fragen und Antworten */
+  .fragenraster { display:flex; flex-direction:column; gap:1.67cqw; padding:.4cqw 0 22cqw; }
+  .fragenpaar { display:flex; align-items:stretch; justify-content:space-between; }
+  .fragenzelle { display:flex; flex-direction:column; justify-content:center; box-sizing:border-box;
+                 min-height:8.45cqw; background:#fff; border:1.3cqw solid; }
+  .fragenzelle:first-child { width:48.6%; }
+  .fragenzelle:last-child { width:49.5%; }
+  .fragenzelle > * { display:block; box-sizing:border-box; width:100%; margin:0; padding:.2cqw .8cqw; border:0;
+                     background:transparent; outline:none; resize:none; overflow:hidden; text-align:center;
+                     color:#000; font:3.6cqw/1.25 var(--schrift); overflow-wrap:anywhere; white-space:pre-wrap; }
+  .fragenzelle textarea::placeholder { color:#999; }
+  .fragenpaar.gewaehlt .fragenzelle { background:#fff3b0; }
+  .fragenpaar.fehlt .fragenzelle { background:#ffd0d0; }
+
   .richtig { animation:gruen .4s ease-in-out 3; }
   @keyframes gruen { 0%,100% { background:transparent } 50% { background:#3fd05a } }
   button { position:absolute; padding:0; border:0; background:none; overflow:hidden;
@@ -150,6 +164,7 @@
   <section id="profilseite" class="seite" hidden></section>
   <section id="galerieseite" class="seite" hidden></section>
   <section id="buchseite" class="seite" hidden></section>
+  <section id="fragenseite" class="seite" hidden></section>
 </main>
 
 <script>
@@ -265,6 +280,11 @@ const BILDER = {
   freundebuch_linkfeld_gast: { datei:'bilder/freundebuch_linkfeld_gast.png', ausschnitt:[99, 1521, 890, 92] },
   freundebuch_linkfeld_lila: { datei:'bilder/freundebuch_linkfeld_lila.png', ausschnitt:[99, 1521, 890, 92] },
   freundebuch_linkfeld_tuerkis: { datei:'bilder/freundebuch_linkfeld_tuerkis.png', ausschnitt:[99, 1521, 890, 92] },
+  fragen_titel_gast: { datei:'bilder/fragen_titel_gast.png', ausschnitt:[99, 94, 890, 175] },
+  fragen_titel_lila: { datei:'bilder/fragen_titel_lila.png', ausschnitt:[99, 94, 890, 175] },
+  fragen_titel_tuerkis: { datei:'bilder/fragen_titel_tuerkis.png', ausschnitt:[99, 94, 890, 175] },
+  fragen_paar_lila: { datei:'bilder/fragen_paar_lila.png', ausschnitt:[99, 866, 890, 92] },
+  fragen_paar_tuerkis: { datei:'bilder/fragen_paar_tuerkis.png', ausschnitt:[99, 866, 890, 92] },
   chatbalken: { datei:'bilder/chatbalken.png', ausschnitt:[66,262,962,183] },
   pw_bar:     { datei:'bilder/passwort_bar.png',           ausschnitt:[108,1359,868,236] },
   pw_tuerkis: { datei:'bilder/passwort_stift_tuerkis.png', ausschnitt:[382,101,308,1099] },
@@ -282,6 +302,7 @@ const chatseite = document.getElementById('chatseite');
 const profilseite = document.getElementById('profilseite');
 const galerieseite = document.getElementById('galerieseite');
 const buchseite = document.getElementById('buchseite');
+const fragenseite = document.getElementById('fragenseite');
 
 // Sucht in einem Bild den Bereich, der nicht durchsichtig ist
 function ausschnittFinden(img, reserve) {
@@ -728,13 +749,12 @@ function zurHauptseite() {
 // ---------- Chat ----------
 let chatBilder = null;      // die geladenen Grafiken (wird in start() gesetzt)
 
-// Die Fragen, die man diesem Charakter stellen kann. Das Eintragen folgt als Nächstes.
-// Zum Ausprobieren: "?test" an die Internetadresse hängen, dann erscheinen Beispiele.
-function fragenVon(charakter) {
-  return new URLSearchParams(location.search).has('test')
-    ? ['Wie alt bist du?', 'Woher kommst du?', 'Was ist dein Lieblingsessen?',
-       'Hast du Geschwister?', 'Wovor hast du Angst?']
-    : [];
+// Die Fragen, die man diesem Charakter stellen kann
+const fragenVon = charakter => (charakter.fragen || []).map(f => f.frage);
+
+async function fragenLaden(charakter) {
+  const antwort = await api('/rest/v1/fragen?select=*&order=nr.asc&charakter_id=eq.' + encodeURIComponent(charakter.id));
+  return antwort.json();
 }
 
 function chatZeigen(charakter) {
@@ -844,6 +864,11 @@ function chatZeigen(charakter) {
   hauptseite.hidden = true;
   chatseite.hidden = false;
   einpassen(feld);
+
+  fragenLaden(charakter).then(zeilen => {
+    charakter.fragen = zeilen;
+    if (feld.isConnected && !vorschlaege.hidden) vorschlaegeZeigen();
+  }).catch(fehler => console.warn(fehler));
 }
 
 function chatKopfSetzen(kopf, charakter) {
@@ -927,12 +952,12 @@ function profilZeigen(charakter, bearbeiten = false) {
     return [feld, groesse];
   });
 
-  // Galerie, Freundebuch, Fragen+Antworten (letztere folgen später)
+  // Galerie, Freundebuch, Fragen+Antworten
   [['galerie', 'Galerie'], ['freundebuch', 'Freundebuch'], ['fragen', 'Fragen und Antworten']]
     .forEach(([name, text]) => {
       const k = neuerKnopf(text, profilseite);
       anOriginalstelle(k, kopie(teile[`profil_${name}_${farbe}`]));
-      const ziel = bearbeiten ? null : { galerie: galerieZeigen, freundebuch: buchZeigen }[name];
+      const ziel = bearbeiten ? null : { galerie: galerieZeigen, freundebuch: buchZeigen, fragen: fragenZeigen }[name];
       k.onclick = ziel ? () => { klick(); ziel(charakter); } : klick;
     });
 
@@ -1663,6 +1688,256 @@ function buchSchliessen() {
   buchseite.replaceChildren();
 }
 
+// ---------- Fragen und Antworten ----------
+let fragenZustand = null;            // Zustand der gerade offenen Seite
+
+// Schneidet aus der Paar-Grafik den linken und den rechten Kasten als Rahmen aus
+const kastenRahmen = {};
+function kastenBild(teil, links, breite, farbe) {
+  const schluessel = farbe + links;
+  if (!(schluessel in kastenRahmen)) {
+    try {
+      const c = document.createElement('canvas');
+      c.width = breite;
+      c.height = teil.a[3];
+      c.getContext('2d').drawImage(teil.img, links, teil.a[1], breite, teil.a[3], 0, 0, breite, teil.a[3]);
+      kastenRahmen[schluessel] = `url(${c.toDataURL()}) 14 stretch`;
+    } catch (e) { kastenRahmen[schluessel] = ''; }     // dann bleibt ein einfacher farbiger Rand
+  }
+  return kastenRahmen[schluessel];
+}
+
+function fragenZeigen(charakter, bearbeiten = false) {
+  fragenSchliessen();
+  const teile = chatBilder, farbe = gewaehlterStift;
+  const z = fragenZustand = { paare: null, weg: [], gewaehlt: null, speichert: false };
+  const element = (art, klasse = '', eltern = fragenseite) => {
+    const k = document.createElement(art);
+    k.className = klasse;
+    eltern.appendChild(k);
+    return k;
+  };
+  const kopie = teil => ({ img: teil.img.cloneNode(), a: teil.a });
+  const rund = knopf => { knopf.style.borderRadius = '50%'; return knopf; };
+
+  const grund = element('img', 'hintergrund');
+  grund.src = `bilder/main_hintergrund_${farbe}.png`;
+  grund.alt = '';
+  const flaeche = element('div', 'teil');
+  platzieren(flaeche, kopie(teile.chatbereich), 66);
+  flaeche.style.height = 1783 / 19.2 + '%';
+  flaeche.firstChild.style.height = 1920 / teile.chatbereich.a[3] * 100 + '%';
+  anOriginalstelle(element('div', 'teil'), kopie(teile['fragen_titel_' + farbe]));
+
+  const liste = element('div', 'galerieliste');     // scrollt und blendet unten aus
+  Object.assign(liste.style, { left: 99 / 10.8 + '%', top: 318 / 19.2 + '%',
+    width: 890 / 10.8 + '%', height: 1320 / 19.2 + '%' });
+  const raster = element('div', 'fragenraster', liste);
+  const hinweis = element('p', 'hinweis', liste);
+  hinweis.textContent = 'Lädt …';
+
+  const meldung = element('div', 'meldung');
+  meldung.setAttribute('aria-live', 'polite');
+  Object.assign(meldung.style, { left: '8%', width: '84%', top: '.2%', fontSize: '3.2cqw', padding: '.5cqw 0' });
+
+  const [ex, ey, eb] = teile.profil_edit_lila.a;
+  const zurueck = rund(neuerKnopf(bearbeiten ? 'Abbrechen ohne Speichern' : 'Zurück zum Profil', fragenseite));
+  platzieren(zurueck, kopie(teile.zurueck), ey);
+  zurueck.style.left = (1080 - ex - eb) / 10.8 + '%';
+  zurueck.onclick = () => {
+    klick();
+    if (bearbeiten) return fragenZeigen(charakter);
+    fragenSchliessen();
+    profilseite.hidden = false;
+  };
+
+  let mitte = null, rechts;
+
+  const mitteSetzen = () => {
+    const weg = z.gewaehlt !== null;
+    platzieren(mitte, kopie(weg ? teile.edit_loeschen : teile.wahl_neu), ey);
+    mitte.setAttribute('aria-label', weg ? 'Ausgewähltes Paar löschen' : 'Neues Paar hinzufügen');
+  };
+  const waehlen = paar => {
+    z.gewaehlt = paar;
+    z.paare.forEach(p => p.zeile.classList.toggle('gewaehlt', p === paar));
+    mitteSetzen();
+  };
+  // Textfelder wachsen mit ihrem Inhalt
+  const wachsen = feld => { feld.style.height = 'auto'; feld.style.height = feld.scrollHeight + 'px'; };
+
+  // Eine Zeile: Frage links, Antwort rechts; die Farbe wechselt von Zeile zu Zeile
+  function zeileBauen(paar) {
+    const zeile = paar.zeile = element('div', 'fragenpaar', raster);
+    paar.felder = [['frage', 'Frage', 99, 431, 200], ['antwort', 'Antwort', 549, 440, 600]]
+      .map(([name, text, links, breite, maximal]) => {
+        const zelle = element('div', 'fragenzelle', zeile);
+        zelle.dataset.links = links;
+        zelle.dataset.breite = breite;
+        const feld = element(bearbeiten ? 'textarea' : 'span', '', zelle);
+        if (bearbeiten) {
+          feld.value = paar[name];
+          feld.rows = 1;
+          feld.maxLength = maximal;
+          feld.placeholder = text;
+          feld.setAttribute('aria-label', text);
+          feld.oninput = () => {
+            feld.value = feld.value.replace(/\n/g, ' ');
+            zeile.classList.remove('fehlt');
+            wachsen(feld);
+          };
+          feld.onfocus = () => waehlen(paar);
+          zelle.onclick = () => { if (document.activeElement !== feld) { klick(); feld.focus(); } };
+          feld.onpointerdown = () => { if (z.gewaehlt !== paar) klick(); };
+        } else feld.textContent = paar[name];
+        return feld;
+      });
+  }
+
+  function faerben() {
+    z.paare.forEach((paar, i) => {
+      const ton = i % 2 ? 'tuerkis' : 'lila';
+      [...paar.zeile.children].forEach(zelle => {
+        zelle.style.borderColor = i % 2 ? '#2aa1a7' : '#c449d7';
+        zelle.style.borderImage = kastenBild(teile['fragen_paar_' + ton],
+          +zelle.dataset.links, +zelle.dataset.breite, ton);
+      });
+    });
+    hinweis.textContent = z.paare.length ? '' : 'Noch keine Fragen';
+    hinweis.hidden = !!z.paare.length;
+  }
+
+  const sperren = an => {
+    z.speichert = an;
+    [zurueck, mitte, rechts].forEach(k => k.disabled = an);
+    z.paare && z.paare.forEach(p => p.felder.forEach(f => f.readOnly = an));
+  };
+
+  // Nur was geändert wurde; Gelungenes wird gemerkt, damit ein zweiter Versuch nichts verdoppelt
+  async function speichern() {
+    const kopf = { 'Content-Type': 'application/json', Prefer: 'return=representation' };
+    const ziel = id => '/rest/v1/fragen?id=eq.' + encodeURIComponent(id);
+    while (z.weg.length) {
+      await api(ziel(z.weg[0]), { method: 'DELETE' }, true);
+      z.weg.shift();
+    }
+    for (const p of z.paare) {
+      const [frage, antwort] = p.felder.map(f => f.value.trim());
+      if (p.id && frage === p.frage && antwort === p.antwort) continue;
+      if (!p.id && !frage && !antwort) continue;             // leere neue Zeile
+      const daten = p.id ? { frage, antwort } : { charakter_id: charakter.id, frage, antwort };
+      const reaktion = await api(p.id ? ziel(p.id) : '/rest/v1/fragen',
+        { method: p.id ? 'PATCH' : 'POST', headers: kopf, body: JSON.stringify(daten) }, true);
+      const [zeile] = await reaktion.json();
+      if (!zeile) throw new Error('nichts geändert');
+      Object.assign(p, { id: zeile.id, frage, antwort });
+    }
+  }
+
+  if (!bearbeiten) {
+    const gast = farbe === 'gast';
+    rechts = rund(neuerKnopf('Fragen und Antworten bearbeiten', fragenseite));
+    anOriginalstelle(rechts, kopie(teile['profil_edit_' + (gast ? 'lila' : farbe)]));
+    rechts.disabled = gast;
+    if (gast) rechts.classList.add('ausgegraut', 'weiteres');
+    rechts.onclick = () => { klick(); fragenZeigen(charakter, true); };
+  } else {
+    mitte = rund(neuerKnopf('Neues Paar hinzufügen', fragenseite));
+    rechts = rund(neuerKnopf('Speichern', fragenseite));
+    anOriginalstelle(rechts, kopie(teile['neu_speichern_' + farbe]));
+    mitteSetzen();
+
+    // Antippen neben die Paare hebt die Auswahl auf
+    liste.parentNode.onclick = e => {
+      if (fragenZustand !== z || !z.paare || e.target.closest('button, .fragenpaar')) return;
+      waehlen(null);
+    };
+
+    mitte.onclick = () => {
+      if (z.speichert) return;
+      klick();
+      const paar = z.gewaehlt;
+      if (paar) {                                   // wird erst mit "Speichern" wirksam
+        if (paar.id) z.weg.push(paar.id);
+        paar.zeile.remove();
+        z.paare = z.paare.filter(p => p !== paar);
+        waehlen(null);
+        faerben();
+        meldung.textContent = 'Noch nicht gespeichert';
+        return;
+      }
+      const neu = { id: null, frage: '', antwort: '' };
+      z.paare.push(neu);
+      zeileBauen(neu);
+      faerben();
+      neu.felder.forEach(wachsen);
+      neu.felder[0].focus();
+      neu.zeile.scrollIntoView({ block: 'nearest' });
+      liste.scrollTop = liste.scrollHeight;
+    };
+
+    rechts.onclick = async () => {
+      if (z.speichert) return;
+      const halb = z.paare.find(p => {
+        const [frage, antwort] = p.felder.map(f => f.value.trim());
+        return (p.id || frage || antwort) && !(frage && antwort);
+      });
+      if (halb) {
+        klangFalsch();
+        meldung.textContent = 'Jede Frage braucht eine Antwort';
+        halb.zeile.classList.add('fehlt');
+        halb.zeile.scrollIntoView({ block: 'nearest' });
+        return;
+      }
+      klangRichtig();
+      waehlen(null);
+      sperren(true);
+      meldung.textContent = 'Speichert …';
+      try {
+        await speichern();
+      } catch (fehler) {
+        console.warn('Speichern fehlgeschlagen:', fehler);
+        if (fragenZustand !== z) return;
+        klangFalsch();
+        meldung.textContent = 'Speichern hat nicht geklappt';
+        sperren(false);
+        return;
+      }
+      charakter.fragen = z.paare.filter(p => p.id).map(({ id, frage, antwort }) => ({ id, frage, antwort }));
+      if (fragenZustand === z) fragenZeigen(charakter);      // zurück in den Ansichtsmodus
+    };
+    sperren(true);                       // erst bedienbar, wenn geladen
+    zurueck.disabled = false;
+  }
+
+  profilseite.hidden = true;
+  fragenseite.hidden = false;
+
+  fragenLaden(charakter).then(zeilen => {
+    if (fragenZustand !== z) return;
+    charakter.fragen = zeilen;
+    z.paare = zeilen.map(({ id, frage, antwort }) => ({ id, frage, antwort }));
+    z.paare.forEach(zeileBauen);
+    faerben();
+    if (bearbeiten) {
+      z.paare.forEach(p => p.felder.forEach(wachsen));
+      sperren(false);
+    }
+  }).catch(fehler => {
+    console.warn(fehler);
+    if (fragenZustand !== z) return;
+    hinweis.textContent = /PGRST205|42P01/.test(fehler.message)
+      ? 'Die Fragen sind in Supabase noch nicht eingerichtet' : 'Keine Verbindung';
+  });
+}
+
+function fragenSchliessen() {
+  fragenZustand = null;
+  fragenseite.hidden = true;
+  fragenseite.onclick = null;
+  fragenseite.replaceChildren();
+}
+
 // ---------- Passwortseite ----------
 let gewaehlterStift = null;
 let wechselt = false;                        // verhindert Doppelklicks beim Umblättern
@@ -1677,6 +1952,7 @@ function zurStartseite() {
   profilSchliessen();
   galerieSchliessen();
   buchSchliessen();
+  fragenSchliessen();
   entwurf = null;
   document.body.style.background = '';
   const suchfeld = document.getElementById('suchfeld');
