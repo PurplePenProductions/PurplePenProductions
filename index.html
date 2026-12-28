@@ -94,6 +94,27 @@
   .vollbild { background:#000; }
   .vollbild > img { position:absolute; left:0; top:0; width:100%; height:84%; object-fit:contain; }
 
+  /* Freundebuch */
+  .buchseiten { position:absolute; display:flex; overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory;
+                scrollbar-width:none; overscroll-behavior-x:contain; }
+  .buchseiten::-webkit-scrollbar { display:none; }
+  .buchseiten.ziehen { scroll-snap-type:none; cursor:grabbing; }
+  .buchseiten button { position:relative; flex:0 0 100%; height:100%; scroll-snap-align:start; scroll-snap-stop:always; }
+  .buchseiten button:disabled { cursor:default; }
+  .buchseiten button img { left:2%; top:1%; width:96%; height:98%; object-fit:contain; }
+  .buchseiten span { display:block; padding:0 8cqw; color:#777; font:4.5cqw var(--schrift); }
+  .buchseiten .gewaehlt::after { content:''; position:absolute; inset:1% 2%; background:rgba(255,0,0,.25);
+                                 box-shadow:inset 0 0 0 1cqw #f00; }
+  .buchpunkte { position:absolute; display:flex; justify-content:center; gap:1cqw; }
+  .buchpunkte button { position:relative; width:6cqw; height:100%; }
+  .buchpunkte button::before { content:''; position:absolute; left:50%; top:50%; width:2.4cqw; height:2.4cqw;
+                               margin:-1.2cqw; border-radius:50%; background:#ccc; }
+  .buchpunkte button[aria-current="true"]::before { background:#555; }
+  .buchlink { position:absolute; display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+              text-align:center; font:4cqw var(--schrift); color:#1a56c4; }
+  input.buchlink { border:0; padding:0; background:transparent; outline:none; color:#000; }
+  input.buchlink::placeholder { color:#999; }
+
   .richtig { animation:gruen .4s ease-in-out 3; }
   @keyframes gruen { 0%,100% { background:transparent } 50% { background:#3fd05a } }
   button { position:absolute; padding:0; border:0; background:none; overflow:hidden;
@@ -128,6 +149,7 @@
   <section id="chatseite" class="seite" hidden></section>
   <section id="profilseite" class="seite" hidden></section>
   <section id="galerieseite" class="seite" hidden></section>
+  <section id="buchseite" class="seite" hidden></section>
 </main>
 
 <script>
@@ -234,6 +256,15 @@ const BILDER = {
   galerie_titel_gast: { datei:'bilder/galerie_titel_gast.png', ausschnitt:[99, 94, 890, 175] },
   galerie_titel_lila: { datei:'bilder/galerie_titel_lila.png', ausschnitt:[99, 94, 890, 175] },
   galerie_titel_tuerkis: { datei:'bilder/galerie_titel_tuerkis.png', ausschnitt:[99, 94, 890, 175] },
+  freundebuch_titel_gast: { datei:'bilder/freundebuch_titel_gast.png', ausschnitt:[99, 94, 890, 175] },
+  freundebuch_titel_lila: { datei:'bilder/freundebuch_titel_lila.png', ausschnitt:[99, 94, 890, 175] },
+  freundebuch_titel_tuerkis: { datei:'bilder/freundebuch_titel_tuerkis.png', ausschnitt:[99, 94, 890, 175] },
+  freundebuch_rahmen_gast: { datei:'bilder/freundebuch_rahmen_gast.png', ausschnitt:[101, 287, 878, 1215] },
+  freundebuch_rahmen_lila: { datei:'bilder/freundebuch_rahmen_lila.png', ausschnitt:[101, 287, 878, 1215] },
+  freundebuch_rahmen_tuerkis: { datei:'bilder/freundebuch_rahmen_tuerkis.png', ausschnitt:[101, 287, 878, 1215] },
+  freundebuch_linkfeld_gast: { datei:'bilder/freundebuch_linkfeld_gast.png', ausschnitt:[99, 1521, 890, 92] },
+  freundebuch_linkfeld_lila: { datei:'bilder/freundebuch_linkfeld_lila.png', ausschnitt:[99, 1521, 890, 92] },
+  freundebuch_linkfeld_tuerkis: { datei:'bilder/freundebuch_linkfeld_tuerkis.png', ausschnitt:[99, 1521, 890, 92] },
   chatbalken: { datei:'bilder/chatbalken.png', ausschnitt:[66,262,962,183] },
   pw_bar:     { datei:'bilder/passwort_bar.png',           ausschnitt:[108,1359,868,236] },
   pw_tuerkis: { datei:'bilder/passwort_stift_tuerkis.png', ausschnitt:[382,101,308,1099] },
@@ -250,6 +281,7 @@ const neuseite = document.getElementById('neuseite');
 const chatseite = document.getElementById('chatseite');
 const profilseite = document.getElementById('profilseite');
 const galerieseite = document.getElementById('galerieseite');
+const buchseite = document.getElementById('buchseite');
 
 // Sucht in einem Bild den Bereich, der nicht durchsichtig ist
 function ausschnittFinden(img, reserve) {
@@ -895,14 +927,13 @@ function profilZeigen(charakter, bearbeiten = false) {
     return [feld, groesse];
   });
 
-  // Galerie, Freundebuch, Fragen+Antworten (Funktionen folgen später)
+  // Galerie, Freundebuch, Fragen+Antworten (letztere folgen später)
   [['galerie', 'Galerie'], ['freundebuch', 'Freundebuch'], ['fragen', 'Fragen und Antworten']]
     .forEach(([name, text]) => {
       const k = neuerKnopf(text, profilseite);
       anOriginalstelle(k, kopie(teile[`profil_${name}_${farbe}`]));
-      k.onclick = name === 'galerie' && !bearbeiten
-        ? () => { klick(); galerieZeigen(charakter); }
-        : klick;
+      const ziel = bearbeiten ? null : { galerie: galerieZeigen, freundebuch: buchZeigen }[name];
+      k.onclick = ziel ? () => { klick(); ziel(charakter); } : klick;
     });
 
   // Unten: Zurück (zum Chat), Spiel, Bearbeiten
@@ -1032,7 +1063,9 @@ function loeschFenster(charakter, teile, meldung, sperren) {
     try {
       const antwort = await api('/rest/v1/charaktere?id=eq.' + encodeURIComponent(charakter.id),
         { method: 'DELETE', headers: { Prefer: 'return=representation' } }, true);
-      if (!(await antwort.json()).length) throw new Error('nichts gelöscht');
+      const [weg] = await antwort.json();
+      if (!weg) throw new Error('nichts gelöscht');
+      [weg.freundebuch_seite1, weg.freundebuch_seite2].filter(Boolean).forEach(bildLoeschen);
     } catch (fehler) {
       console.warn('Löschen fehlgeschlagen:', fehler);
       klangFalsch();
@@ -1076,13 +1109,13 @@ async function galerieLaden(charakter) {
 }
 
 // Verkleinert große Fotos vor dem Hochladen
-function verkleinern(datei) {
+function verkleinern(datei, maximal = GALERIE_MAX_PIXEL) {
   return new Promise((fertig, fehler) => {
     const bild = new Image();
     const adresse = URL.createObjectURL(datei);
     bild.onload = () => {
       URL.revokeObjectURL(adresse);
-      const mass = Math.min(1, GALERIE_MAX_PIXEL / Math.max(bild.naturalWidth, bild.naturalHeight));
+      const mass = Math.min(1, maximal / Math.max(bild.naturalWidth, bild.naturalHeight));
       const c = document.createElement('canvas');
       c.width = Math.round(bild.naturalWidth * mass);
       c.height = Math.round(bild.naturalHeight * mass);
@@ -1174,7 +1207,7 @@ function galerieZeigen(charakter, bearbeiten = false) {
     k.onclick = () => {
       if (g.speichert) return;
       klick();
-      if (!bearbeiten) return vollbildZeigen(adresse, teile);
+      if (!bearbeiten) return vollbildZeigen(adresse, teile, galerieseite);
       g.gewaehlt = g.gewaehlt === eintrag ? null : eintrag;     // erneut antippen hebt die Wahl auf
       zeichnen();
     };
@@ -1312,18 +1345,18 @@ function galerieZeigen(charakter, bearbeiten = false) {
   });
 }
 
-function vollbildZeigen(adresse, teile) {
-  const fenster = galerieseite.appendChild(document.createElement('div'));
+function vollbildZeigen(adresse, teile, seite) {
+  const fenster = seite.appendChild(document.createElement('div'));
   fenster.className = 'seite vollbild';
   fenster.setAttribute('role', 'dialog');
   fenster.setAttribute('aria-label', 'Bild im Vollbild');
-  const dahinter = [...galerieseite.children].filter(k => k !== fenster);
+  const dahinter = [...seite.children].filter(k => k !== fenster);
   dahinter.forEach(k => k.inert = true);
   const bild = fenster.appendChild(document.createElement('img'));
   bild.alt = '';
   bild.src = adresse;
   const [ex, ey, eb] = teile.profil_edit_lila.a;
-  const zurueck = neuerKnopf('Zurück zur Galerie', fenster);
+  const zurueck = neuerKnopf('Zurück', fenster);
   platzieren(zurueck, { img: teile.zurueck.img.cloneNode(), a: teile.zurueck.a }, ey);
   zurueck.style.left = (1080 - ex - eb) / 10.8 + '%';
   zurueck.style.borderRadius = '50%';
@@ -1336,6 +1369,298 @@ function galerieSchliessen() {
   galerie = null;
   galerieseite.hidden = true;
   galerieseite.replaceChildren();
+}
+
+// ---------- Freundebuch ----------
+const BUCH_MAX_PIXEL = 2000;         // etwas größer als die Galerie, damit Schrift lesbar bleibt
+let buch = null;                     // Zustand des gerade offenen Freundebuchs
+const BUCH_SEITEN = ['freundebuch_seite1', 'freundebuch_seite2'];
+
+// Macht aus der Eingabe eine sichere Internetadresse; null, wenn es keine ist
+function alsLink(text) {
+  text = text.trim();
+  if (!text) return '';
+  if (/\s/.test(text)) return null;
+  try {
+    const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(text) ? text : 'https://' + text);
+    return /^https?:$/.test(u.protocol) && u.hostname.includes('.') ? u.href : null;
+  } catch (_) { return null; }
+}
+
+function buchZeigen(charakter, bearbeiten = false) {
+  buchSchliessen();
+  const teile = chatBilder, farbe = gewaehlterStift;
+  // neu: hochzuladende Bilder je Seite, weg: zum Entfernen vorgemerkt
+  const b = buch = { daten: null, neu: [null, null], weg: [false, false], seite: 0, gewaehlt: null, speichert: false };
+  const element = (art, klasse = '', eltern = buchseite) => {
+    const k = document.createElement(art);
+    k.className = klasse;
+    eltern.appendChild(k);
+    return k;
+  };
+  const kopie = teil => ({ img: teil.img.cloneNode(), a: teil.a });
+  const rund = knopf => { knopf.style.borderRadius = '50%'; return knopf; };
+  const lage = (e, x, y, br, h) => Object.assign(e.style,
+    { left: x / 10.8 + '%', top: y / 19.2 + '%', width: br / 10.8 + '%', height: h / 19.2 + '%' });
+
+  const grund = element('img', 'hintergrund');
+  grund.src = `bilder/main_hintergrund_${farbe}.png`;
+  grund.alt = '';
+  const flaeche = element('div', 'teil');
+  platzieren(flaeche, kopie(teile.chatbereich), 66);
+  flaeche.style.height = 1783 / 19.2 + '%';
+  flaeche.firstChild.style.height = 1920 / teile.chatbereich.a[3] * 100 + '%';
+  ['titel', 'rahmen', 'linkfeld'].forEach(n =>
+    anOriginalstelle(element('div', 'teil'), kopie(teile[`freundebuch_${n}_${farbe}`])));
+
+  // Die zwei Seiten: nebeneinander, zum Wischen
+  const seiten = element('div', 'buchseiten');
+  lage(seiten, 114, 301, 852, 1150);
+  const punkte = element('div', 'buchpunkte');
+  lage(punkte, 114, 1452, 852, 40);
+  const zurSeite = i => seiten.scrollTo({ left: i * seiten.clientWidth, behavior: 'smooth' });
+  const knoepfe = [0, 1].map(i => {
+    const punkt = element('button', '', punkte);
+    punkt.type = 'button';
+    punkt.setAttribute('aria-label', 'Seite ' + (i + 1) + ' anzeigen');
+    punkt.onclick = () => { klick(); zurSeite(i); };
+    const k = element('button', '', seiten);
+    k.type = 'button';
+    return k;
+  });
+
+  const meldung = element('div', 'meldung');
+  meldung.setAttribute('aria-live', 'polite');
+  Object.assign(meldung.style, { left: '8%', width: '84%', top: '.2%', fontSize: '3.2cqw', padding: '.5cqw 0' });
+
+  // Linkfeld
+  const link = element(bearbeiten ? 'input' : 'a', 'buchlink');
+  lage(link, 122, 1540, 844, 56);
+  if (bearbeiten) {
+    link.type = 'url';
+    link.placeholder = 'Link';
+    link.setAttribute('aria-label', 'Link');
+    link.readOnly = true;
+  } else {
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.onclick = klick;
+  }
+
+  // Unten
+  const [ex, ey, eb] = teile.profil_edit_lila.a;
+  const zurueck = rund(neuerKnopf(bearbeiten ? 'Abbrechen ohne Speichern' : 'Zurück zum Profil', buchseite));
+  platzieren(zurueck, kopie(teile.zurueck), ey);
+  zurueck.style.left = (1080 - ex - eb) / 10.8 + '%';
+  zurueck.onclick = () => {
+    klick();
+    if (bearbeiten) return buchZeigen(charakter);
+    buchSchliessen();
+    profilseite.hidden = false;
+  };
+
+  let loeschen = null, rechts, wahl = null;
+
+  // Was auf Seite i gerade zu sehen ist
+  const adresse = i => b.neu[i] ? b.neu[i].adresse
+    : !b.weg[i] && b.daten && b.daten[BUCH_SEITEN[i]] ? bildAdresse(b.daten[BUCH_SEITEN[i]]) : null;
+
+  function zeichnen() {
+    knoepfe.forEach((k, i) => {
+      const bild = adresse(i);
+      const inhalt = document.createElement(bild ? 'img' : 'span');
+      if (bild) { inhalt.src = bild; inhalt.alt = ''; }
+      else inhalt.textContent = !b.daten ? '' : bearbeiten
+        ? `Antippen, um Seite ${i + 1} hochzuladen` : `Seite ${i + 1} ist noch leer`;
+      k.replaceChildren(inhalt);
+      k.setAttribute('aria-label', 'Seite ' + (i + 1) + (bild ? '' : ' (leer)'));
+      k.classList.toggle('gewaehlt', b.gewaehlt === i);
+      k.disabled = b.speichert || !b.daten || (!bearbeiten && !bild);
+    });
+    [...punkte.children].forEach((p, i) => p.setAttribute('aria-current', i === b.seite));
+    if (loeschen) loeschen.hidden = b.gewaehlt === null;
+  }
+
+  const sperren = an => {
+    b.speichert = an;
+    if (bearbeiten) {
+      link.readOnly = an;
+      [zurueck, loeschen, rechts].forEach(k => k.disabled = an);
+    }
+    zeichnen();
+  };
+
+  knoepfe.forEach((k, i) => k.onclick = () => {
+    klick();
+    const bild = adresse(i);
+    if (!bearbeiten) return vollbildZeigen(bild, teile, buchseite);
+    if (!bild) { b.ziel = i; return wahl.click(); }
+    b.gewaehlt = b.gewaehlt === i ? null : i;                   // erneut antippen hebt die Wahl auf
+    zeichnen();
+  });
+
+  // Wischen geht am Handy von selbst; mit der Maus muss man nachhelfen
+  seiten.onscroll = () => {
+    const i = Math.round(seiten.scrollLeft / seiten.clientWidth);
+    if (i === b.seite) return;
+    b.seite = i;
+    b.gewaehlt = null;               // eine Wahl gilt nur für die sichtbare Seite
+    zeichnen();
+  };
+  let zug = null, gezogen = false;
+  seiten.onpointerdown = e => {
+    gezogen = false;
+    if (e.pointerType === 'mouse' && e.button === 0) zug = { x: e.clientX, links: seiten.scrollLeft, seite: b.seite };
+  };
+  seiten.onpointermove = e => {
+    if (!zug) return;
+    const weit = e.clientX - zug.x;
+    if (Math.abs(weit) < 6 && !gezogen) return;
+    if (!gezogen) { gezogen = true; seiten.setPointerCapture(e.pointerId); seiten.classList.add('ziehen'); }
+    seiten.scrollLeft = zug.links - weit;
+  };
+  seiten.onpointerup = seiten.onpointercancel = e => {
+    if (zug && gezogen) {
+      const weit = e.clientX - zug.x;
+      zurSeite(Math.abs(weit) > 40 ? Math.max(0, Math.min(1, zug.seite - Math.sign(weit))) : zug.seite);
+      setTimeout(() => seiten.classList.remove('ziehen'), 400);
+    }
+    zug = null;
+  };
+  // nach dem Ziehen soll das Loslassen nicht als Antippen zählen
+  seiten.addEventListener('click', e => { if (gezogen) { e.stopPropagation(); gezogen = false; } }, true);
+  seiten.onkeydown = e => {
+    if (e.key === 'ArrowRight') { e.preventDefault(); zurSeite(1); }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); zurSeite(0); }
+  };
+
+  if (!bearbeiten) {
+    const gast = farbe === 'gast';
+    rechts = rund(neuerKnopf('Freundebuch bearbeiten', buchseite));
+    anOriginalstelle(rechts, kopie(teile['profil_edit_' + (gast ? 'lila' : farbe)]));
+    rechts.disabled = gast;
+    if (gast) rechts.classList.add('ausgegraut', 'weiteres');
+    rechts.onclick = () => { klick(); buchZeigen(charakter, true); };
+  } else {
+    loeschen = rund(neuerKnopf('Ausgewählte Seite löschen', buchseite));
+    platzieren(loeschen, kopie(teile.edit_loeschen), ey);
+    loeschen.hidden = true;
+    rechts = rund(neuerKnopf('Speichern', buchseite));
+    anOriginalstelle(rechts, kopie(teile['neu_speichern_' + farbe]));
+    loeschen.disabled = rechts.disabled = true;      // erst bedienbar, wenn geladen
+
+    wahl = element('input');
+    wahl.type = 'file';
+    wahl.accept = 'image/*';
+    wahl.hidden = true;
+    wahl.onchange = async () => {
+      const datei = wahl.files[0], i = b.ziel;
+      wahl.value = '';
+      if (!datei) return;
+      sperren(true);
+      meldung.textContent = 'Bild wird vorbereitet …';
+      try {
+        const inhalt = await verkleinern(datei, BUCH_MAX_PIXEL);
+        if (buch !== b) return;
+        b.neu[i] = { inhalt, adresse: URL.createObjectURL(inhalt) };
+        meldung.textContent = 'Noch nicht gespeichert';
+      } catch (_) {
+        if (buch !== b) return;
+        meldung.textContent = 'Dieses Bild geht leider nicht';
+      }
+      sperren(false);
+    };
+
+    // Löschen wird erst mit "Speichern" wirksam
+    loeschen.onclick = () => {
+      const i = b.gewaehlt;
+      if (b.speichert || i === null) return;
+      klick();
+      if (b.neu[i]) { URL.revokeObjectURL(b.neu[i].adresse); b.neu[i] = null; }
+      b.weg[i] = !!b.daten[BUCH_SEITEN[i]];
+      b.gewaehlt = null;
+      meldung.textContent = 'Noch nicht gespeichert';
+      zeichnen();
+    };
+
+    rechts.onclick = async () => {
+      if (b.speichert) return;
+      const neuerLink = alsLink(link.value);
+      if (neuerLink === null) {
+        klangFalsch();
+        meldung.textContent = 'Das sieht nicht wie ein Link aus';
+        return;
+      }
+      klangRichtig();
+      b.gewaehlt = null;
+      sperren(true);
+      meldung.textContent = 'Speichert …';
+      const aenderung = {}, hochgeladen = [], alte = [];
+      if (neuerLink !== (b.daten.freundebuch_link || '')) aenderung.freundebuch_link = neuerLink;
+      try {
+        for (const i of [0, 1]) {
+          const spalte = BUCH_SEITEN[i];
+          if (b.neu[i]) {
+            const datei = Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.jpg';
+            await api('/storage/v1/object/bilder/' + datei,
+              { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: b.neu[i].inhalt }, true);
+            hochgeladen.push(datei);
+            aenderung[spalte] = datei;
+          } else if (b.weg[i]) aenderung[spalte] = null;
+          if (spalte in aenderung && b.daten[spalte]) alte.push(b.daten[spalte]);
+        }
+        if (Object.keys(aenderung).length) {
+          const antwort = await api('/rest/v1/charaktere?id=eq.' + encodeURIComponent(charakter.id),
+            { method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+              body: JSON.stringify(aenderung) }, true);
+          if (!(await antwort.json()).length) throw new Error('nichts geändert');
+        }
+      } catch (fehler) {
+        console.warn('Speichern fehlgeschlagen:', fehler);
+        hochgeladen.forEach(bildLoeschen);
+        if (buch !== b) return;
+        klangFalsch();
+        meldung.textContent = 'Speichern hat nicht geklappt';
+        sperren(false);
+        return;
+      }
+      alte.forEach(bildLoeschen);                 // ersetzte und gelöschte Bilder aufräumen
+      Object.assign(charakter, aenderung);
+      if (buch === b) buchZeigen(charakter);      // zurück in den Ansichtsmodus
+    };
+  }
+
+  profilseite.hidden = true;
+  buchseite.hidden = false;
+  zeichnen();
+
+  // Immer frisch laden: der andere Autor könnte etwas geändert haben
+  meldung.textContent = 'Lädt …';
+  api('/rest/v1/charaktere?select=*&id=eq.' + encodeURIComponent(charakter.id))
+    .then(antwort => antwort.json()).then(([zeile]) => {
+      if (buch !== b) return;
+      if (!zeile) { meldung.textContent = 'Diesen Charakter gibt es nicht mehr'; return; }
+      if (!('freundebuch_link' in zeile)) {
+        meldung.textContent = 'Das Freundebuch ist in Supabase noch nicht eingerichtet';
+        return;
+      }
+      b.daten = zeile;
+      meldung.textContent = '';
+      const ziel = alsLink(zeile.freundebuch_link || '');
+      if (bearbeiten) link.value = zeile.freundebuch_link || '';
+      else if (ziel) { link.href = ziel; link.textContent = ziel.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''); }
+      sperren(false);
+    }).catch(fehler => {
+      console.warn(fehler);
+      if (buch === b) meldung.textContent = 'Keine Verbindung';
+    });
+}
+
+function buchSchliessen() {
+  if (buch) buch.neu.forEach(e => e && URL.revokeObjectURL(e.adresse));
+  buch = null;
+  buchseite.hidden = true;
+  buchseite.replaceChildren();
 }
 
 // ---------- Passwortseite ----------
@@ -1351,6 +1676,7 @@ function zurStartseite() {
   chatSchliessen();
   profilSchliessen();
   galerieSchliessen();
+  buchSchliessen();
   entwurf = null;
   document.body.style.background = '';
   const suchfeld = document.getElementById('suchfeld');
